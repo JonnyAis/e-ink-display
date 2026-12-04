@@ -50,6 +50,8 @@ DOORS = {
 PICTURES = ("star", "tree", "snowflake", "bell", "gift", "snowman", "cane", "ornament", "candle", "mitten", "heart",
             "moon", "stocking", "gingerbread", "mug", "hat", "sled", "bulb", "cookie", "globe", "wreath", "holly",
             "flag_england", "flag_scotland")
+# Default captions for pictures that name something (used when a door picks the picture without a caption).
+PICTURE_CAPTIONS = {"flag_england": "England", "flag_scotland": "Scotland"}
 
 
 def in_season(day: date) -> bool:
@@ -274,6 +276,8 @@ def doors_from_config():
             elif entry.get("picture"):
                 if entry["picture"] not in PICTURES:
                     raise ValueError(f"unknown picture {entry['picture']!r}; built-in: {', '.join(PICTURES)}")
+                if "caption" not in entry:
+                    caption = PICTURE_CAPTIONS.get(entry["picture"], caption)
                 doors[day] = (caption, entry["picture"])
             else:
                 doors[day] = (caption, doors[day][1])

@@ -55,7 +55,7 @@ def _vocabulary():
     # Advent door pictures and their built-in captions (a config may pick "snowman" or caption a door "Snow day").
     tree = ast.parse((ROOT / "app" / "pages" / "advent.py").read_text(encoding="utf-8"))
     for node in tree.body:
-        if isinstance(node, ast.Assign) and any(getattr(t, "id", "") in ("PICTURES", "DOORS") for t in node.targets):
+        if isinstance(node, ast.Assign) and any(getattr(t, "id", "") in ("PICTURES", "PICTURE_CAPTIONS", "DOORS") for t in node.targets):
             names |= {c.value for c in ast.walk(node.value) if isinstance(c, ast.Constant) and isinstance(c.value, str)}
     return names
 

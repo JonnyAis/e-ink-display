@@ -168,3 +168,19 @@ def test_long_captions_wrap_onto_two_lines():
     from PIL import Image, ImageDraw
     d = ImageDraw.Draw(Image.new("L", (10, 10)))
     assert advent._two_lines(d, "A place we went this year", "HEADING", 504) is not None
+
+
+def test_flag_picture_brings_its_own_caption(monkeypatch, tmp_path, reset_config):
+    _with_config(monkeypatch, tmp_path, '[advent.doors]\n9 = { picture = "flag_scotland" }\n')
+    assert advent.doors_from_config()[9] == ("Scotland", "flag_scotland")
+
+
+def test_built_in_names_are_not_personal_terms(monkeypatch):
+    import importlib.util
+    from pathlib import Path
+    spec = importlib.util.spec_from_file_location("cp", Path(advent.__file__).parents[2] / "tools" / "check_personal.py")
+    cp = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(cp)
+    monkeypatch.setenv("EINK_PRIVATE_TERMS", "Scotland\nsnowman\nSnow day\nzz-private")
+    values = cp.personal_values()
+    assert "zz-private" in values and not {"Scotland", "snowman", "Snow day"} & set(values)
