@@ -49,8 +49,8 @@ def _env_values(path):
 
 def _vocabulary():
     """Built-in option names a config may pick, such as greeting styles. Choosing one is not personal data."""
-    from app import greetings
-    return set(greetings.STYLE_MODULES)
+    # Read from the file names, not by importing app.greetings: CI runs this without Pillow installed.
+    return {p.stem for p in (ROOT / "app" / "greetings").glob("*.py") if not p.stem.startswith("_")}
 
 
 def personal_values():
