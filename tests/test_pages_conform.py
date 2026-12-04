@@ -11,6 +11,8 @@ from app.preview_sports import GAMES
 from app.pages.team import render_team
 from app import greetings
 from app.preview_greetings import STATES as GREETING_STATES, variants as greeting_variants
+from app.pages.advent import advent_frames
+from app.preview_advent import STATES as ADVENT_STATES
 from helpers import overlaps, record_drawing
 
 W, H = style.PANEL
@@ -31,6 +33,12 @@ PAGES.update({   # every frame of every greeting style, rendered inside the test
     f"greeting/{st}/{state}/{i}": (lambda st=st, state=state, i=i: greetings.render(st, GREETING_STATES[state], show_s=10.0)[i][0])
     for (st, state), frames in greeting_variants().items() for i in range(len(frames))
 })
+
+PAGES.update({   # every frame of the advent door opening, for each demo day
+    f"advent/{state}/{i}": (lambda day=day, i=i: advent_frames(day)[i][0])
+    for state, day in ADVENT_STATES.items() for i in range(len(advent_frames(day)))
+})
+ADVENT = {n for n in PAGES if n.startswith("advent/")}
 
 # Full-bleed interludes (docs/STYLE_GUIDE.md, "Display-face exception"): black, no header, shown for
 # seconds. They skip only the header/margin check; every other rule still applies, plus pure black/white.
@@ -78,6 +86,8 @@ def test_no_text_collisions(page):
 
 def test_has_header_and_clear_margins(page):
     name, img, _ = page
+    if name in ADVENT:   # animated with A2, so every frame must be pure black/white; the header rules still apply
+        assert {c for _, c in img.getcolors()} <= {style.INK, style.PAPER}, f"{name} must be pure black/white (A2-safe)"
     if name in FULL_BLEED:
         assert {c for _, c in img.getcolors()} <= {style.INK, style.PAPER}, f"{name} must be pure black/white (A2-safe)"
         return

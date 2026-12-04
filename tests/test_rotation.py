@@ -133,15 +133,15 @@ def test_settings_come_from_config(monkeypatch, tmp_path):
     finally:
         monkeypatch.undo()
         config.reload()
-    assert [p.name for p in r.pages] == ["scores"]
+    assert [p.name for p in r.pages] == ["scores", "advent"]   # advent is seasonal and on unless turned off
     assert (r.bus_s, r.live_bus_s, r.pages[0].show_s) == (90, 45, 12)
 
 
-def test_default_rotation_is_the_team_page_only():
+def test_default_rotation_is_the_team_page_plus_the_seasonal_advent_page():
     r = rot.from_config()
-    assert [p.name for p in r.pages] == ["team"]
+    assert [p.name for p in r.pages] == ["team", "advent"]   # advent shows itself December 1-25 only
     assert (r.bus_s, r.live_bus_s) == (120, 45)
-    assert [p.show_s for p in r.pages] == [15]
+    assert [p.show_s for p in r.pages] == [15, 15]
 
 
 def test_scores_page_uses_cache_when_offline(monkeypatch, tmp_path):

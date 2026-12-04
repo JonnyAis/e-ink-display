@@ -1025,10 +1025,12 @@ def main():
                 logging.error("greeting failed: %s", e)
             badge_shown = False   # overlays are gone after the full redraw
 
-        # Sports rotation: a full-screen page for a few seconds, then the bus screen comes straight back
+        # Rotation (sports, advent): a full-screen page for a few seconds, then the bus screen comes straight back.
+        # Animated pages (the advent door) push their first frame with GC16 and the rest with fast A2.
         elif rotation.due():
             try:
-                shown = rotation.run(show=lambda img: draw_full(display, img), restore=restore_bus)
+                shown = rotation.run(show=lambda img: draw_full(display, img), restore=restore_bus,
+                                    show_fast=lambda img: draw_full_a2(display, img))
                 logging.info("rotation showed %s", shown)
             except Exception as e:
                 logging.error("sports rotation failed: %s", e)

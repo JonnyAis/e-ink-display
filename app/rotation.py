@@ -28,13 +28,18 @@ log = logging.getLogger(__name__)
 
 @dataclass
 class Page:
-    """One rotating page. `build(size)` fetches and renders: returns (image or None, is_live)."""
+    """One rotating page. `build(size)` fetches and renders: returns (image or None, is_live).
+
+    A page may also return a short animation instead of one image: a list of (image, hold_seconds) frames, pure
+    black/white, whose holds add up to about show_s (see `Rotation.run`). `img` is then its last frame.
+    """
     name: str
     build: Callable[[tuple], tuple]
     show_s: float = 15.0
     img: Optional[Image.Image] = field(default=None, repr=False)
     live: bool = False
     updated: Optional[float] = None
+    frames: Optional[list] = field(default=None, repr=False)
 
     def refresh(self, size, clock=time.monotonic):
         try:
@@ -42,7 +47,11 @@ class Page:
         except Exception as e:   # keep the last good frame; a failed fetch is not a reason to go blank
             log.warning("%s refresh failed: %s", self.name, e)
             return
-        self.img, self.live, self.updated = img, bool(live) and img is not None, clock()
+        frames = None
+        if isinstance(img, list):
+            frames, img = (img or None), (img[-1][0] if img else None)
+        self.img, self.frames = img, frames
+        self.live, self.updated = bool(live) and img is not None, clock()
 
 
 class Rotation:
@@ -77,14 +86,24 @@ class Rotation:
         return self.clock() - self._last_return >= self.gap() and any(p.img is not None for p in self.pages)
 
     def run(self, show: Callable[[Image.Image], None], restore: Callable[[], None],
-            sleep: Callable[[float], None] = time.sleep) -> Optional[str]:
-        """Show the next ready page for its show_s, then always restore the bus screen. Returns the page name shown."""
+            sleep: Callable[[float], None] = time.sleep,
+            show_fast: Optional[Callable[[Image.Image], None]] = None) -> Optional[str]:
+        """Show the next ready page for its show_s, then always restore the bus screen. Returns the page name shown.
+
+        An animated page's first frame goes out with `show` (a full clean refresh); the rest with `show_fast`
+        (the A2 black/white mode) when given, so the animation does not flash black between frames.
+        """
         page = self._next_ready()
         if page is None:
             return None
         try:
-            show(page.img)
-            sleep(page.show_s)
+            if page.frames:
+                for i, (img, hold) in enumerate(page.frames):
+                    (show if i == 0 or show_fast is None else show_fast)(img)
+                    sleep(hold)
+            else:
+                show(page.img)
+                sleep(page.show_s)
         finally:
             try:
                 restore()
@@ -146,13 +165,24 @@ def scores_page(leagues=("NFL", "NHL"), favorites=(), max_games=4, show_s=15.0) 
     return Page("scores", build, show_s)
 
 
+def advent_page(show_s=15.0, today=None) -> Page:
+    """The advent calendar door grid. Ready December 1-25 only; the rest of the year it skips itself."""
+    from datetime import date
+    from app.pages.advent import advent_frames
+
+    def build(size):
+        return advent_frames((today or date.today)(), size, show_s), False
+    return Page("advent", build, show_s)
+
+
 def from_config(clock=time.monotonic) -> Rotation:
     """Build the rotation from config.toml's [rotation] section (defaults in config.example.toml)."""
     from app import config
 
     def num(key, default):
+        key = key if "." in key else f"rotation.{key}"
         try:
-            return float(config.get(f"rotation.{key}", default))
+            return float(config.get(key, default))
         except (TypeError, ValueError):
             return default
 
@@ -166,4 +196,6 @@ def from_config(clock=time.monotonic) -> Rotation:
                                       show_s=num("scores_secs", 15)),
     }
     pages = [makers[n]() for n in names("pages", ("team",)) if n in makers]
+    if config.get("advent.enabled", True) is not False:   # seasonal: on by default, shows itself December 1-25 only
+        pages.append(advent_page(num("advent.show_secs", 15)))
     return Rotation(pages, bus_s=num("bus_secs", 120), live_bus_s=num("live_bus_secs", 45), clock=clock)

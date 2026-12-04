@@ -49,6 +49,15 @@ Values that are also in `config.example.toml` are ignored, so following the exam
 
 Git history is not rewritten by any of this: anything committed before stays in history.
 
+## Advent calendar
+A door-grid advent calendar joins the rotation by itself from December 1 to 25 and drops out after Christmas Day.
+It is on unless you turn it off:
+```toml
+[advent]
+enabled = false        # never show it
+show_secs = 15         # how long it stays up
+```
+
 ## Greetings
 Short full-screen "hello, <name>" moments over the bus screen. Off unless you list them; one block each:
 ```toml
