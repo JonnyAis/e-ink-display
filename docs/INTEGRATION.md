@@ -49,6 +49,14 @@ Settings live in `config.toml` under `[rotation]` (defaults and comments in `con
 `bus_secs`, `live_bus_secs`, `team_secs`, `scores_secs`, `leagues`, `favorites`. The bus screen reads its two stop
 IDs and column titles from `[bus] stops` / `titles`; it exits with a message if the stops are not set.
 
+### Advent calendar (seasonal)
+`app/pages/advent.py` adds a door-grid advent calendar to the rotation. It is ready only from December 1 to 25
+(by the Pi's local date) and skips itself the rest of the year, so it needs no switching on or off. Each showing
+opens today's door: the first frame goes out with a full GC16 refresh, the next few with fast A2
+(`Rotation.run(show_fast=...)`), and the open door holds for the rest of `show_secs`. Every frame is pure
+black/white. On the 25th the card turns black and says Merry Christmas. Turn it off with `[advent] enabled = false`.
+Preview: `python -m app.preview_advent`.
+
 The Marsden fonts and transit logo stay on the Pi in `~/transit-display/assets/` (licensed; not in git).
 
 ## Greetings (wired in)

@@ -25,6 +25,15 @@ scores_secs = 15             # time the scores page stays up
 leagues = ["NFL", "NHL"]     # leagues on the scores page: NBA, NFL, NHL, MLB, MLS
 favorites = []               # team abbreviations listed first on the scores page, e.g. ["NE", "BOS"]
 
+[advent]
+# Advent calendar door grid: joins the rotation on its own December 1-25 and drops out after Christmas Day.
+enabled = true               # false to never show it
+show_secs = 15               # time it stays up (today's door opens in the first few seconds)
+# Your own doors: a picture (built-in name) or an image file in assets/advent/ (git-ignored). See docs/CONFIG.md.
+# [advent.doors]
+# 4 = { caption = "Our team", image = "assets/advent/team.png" }
+# 5 = { caption = "Scotland", picture = "flag_scotland" }
+
 # Greetings: short full-screen "hello, <name>" moments over the bus screen. Off unless you list some here.
 # One [[greetings]] block per greeting (see docs/CONFIG.md). Styles: "spooky", "slow_build" (app/greetings/).
 #
