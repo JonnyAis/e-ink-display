@@ -8,14 +8,22 @@ on or off.
 Every frame is pure black/white, so after the first full refresh the door can open with the fast A2 mode, like the
 slow-build greeting. All pictures are drawn with Pillow shapes; there are no image assets.
 
-    frames = advent_frames(date(2026, 12, 4))   # [(image, holdseconds), ...] or None out of season
+    frames = advent_frames(date(2026, 12, 4))   # [(image, hold_seconds), ...] or None out of season
 """
 from __future__ import annotations
 
+import logging
 import math
 from datetime import date
+from functools import lru_cache
+from pathlib import Path
+
+from PIL import Image, ImageDraw, ImageOps
 
 from app import style as s
+
+log = logging.getLogger(__name__)
+ROOT = Path(__file__).resolve().parents[2]
 
 FIRST, LAST = 1, 25            # December days the calendar runs
 COLS = 5
@@ -36,6 +44,12 @@ DOORS = {
     21: ("Wreath", "wreath"), 22: ("Snow day", "snowflake"), 23: ("Wish", "star"), 24: ("Stockings", "stocking"),
     25: ("Merry Christmas!", "tree"),
 }
+
+
+# Every built-in picture `icon()` can draw. Doors in config.toml may name one of these.
+PICTURES = ("star", "tree", "snowflake", "bell", "gift", "snowman", "cane", "ornament", "candle", "mitten", "heart",
+            "moon", "stocking", "gingerbread", "mug", "hat", "sled", "bulb", "cookie", "globe", "wreath", "holly",
+            "flag_england", "flag_scotland")
 
 
 def in_season(day: date) -> bool:
@@ -211,13 +225,96 @@ def icon(d, kind, cx, cy, size, fg=s.INK, bg=s.PAPER):
             line([at(0.08, 0), at(0.85, 0)], fill=bg, width=max(2, lw // 3))
         for x, y in ((-0.18, -0.2), (0.18, -0.2), (0, -0.48)):
             dot(x, y, 0.19, fill=fg, outline=bg, width=max(2, lw // 2))
+    elif kind in ("flag_england", "flag_scotland"):
+        # Public-domain national flags, in black and white: England's red cross is black on white; Scotland's
+        # blue field is black with the white saltire.
+        x0, y0, x1, y1 = box(-0.95, -0.62, 0.95, 0.62)
+        pole = max(3, lw // 2)
+        if kind == "flag_england":
+            d.rectangle((x0, y0, x1, y1), fill=bg, outline=fg, width=pole)
+            bar = 0.2 * u
+            d.rectangle((x0, cy - bar / 2, x1, cy + bar / 2), fill=fg)
+            d.rectangle((cx - bar / 2, y0, cx + bar / 2, y1), fill=fg)
+        else:
+            d.rectangle((x0, y0, x1, y1), fill=fg)
+            w = round(0.2 * u)
+            d.line((x0, y0, x1, y1), fill=bg, width=w)
+            d.line((x0, y1, x1, y0), fill=bg, width=w)
     else:
         raise KeyError(f"no picture called {kind!r}")
 
 
+# -------------------------------------------------------------- your doors ----
+# config.toml can replace any door (see docs/CONFIG.md):
+#
+#     [advent.doors]
+#     4 = { caption = "Our team", image = "assets/advent/team.png" }   # your own picture (kept out of git)
+#     5 = { caption = "Snow day", picture = "snowflake" }             # or one of PICTURES
+#
+# Image paths are relative to the app folder; assets/ is git-ignored and never touched by a deploy. Logos and
+# photos are turned into a black-and-white silhouette. A missing or broken image falls back to the built-in door.
+
+def doors_from_config():
+    """{day: (caption, picture name or image Path)} for every door, with config.toml's overrides applied."""
+    from app import config
+    doors = dict(DOORS)
+    custom = config.get("advent.doors", {}) or {}
+    for key, entry in custom.items():
+        try:
+            day = int(key)
+            if not FIRST <= day <= LAST or not isinstance(entry, dict):
+                raise ValueError("needs a day from 1 to 25 and { caption = ..., image/picture = ... }")
+            caption = str(entry.get("caption", doors[day][0])).strip() or doors[day][0]
+            if entry.get("image"):
+                path = Path(str(entry["image"])).expanduser()
+                path = path if path.is_absolute() else ROOT / path
+                if not path.is_file():
+                    raise ValueError(f"image not found: {path}")
+                doors[day] = (caption, path)
+            elif entry.get("picture"):
+                if entry["picture"] not in PICTURES:
+                    raise ValueError(f"unknown picture {entry['picture']!r}; built-in: {', '.join(PICTURES)}")
+                doors[day] = (caption, entry["picture"])
+            else:
+                doors[day] = (caption, doors[day][1])
+        except (ValueError, TypeError) as e:
+            log.warning("advent door %s skipped: %s", key, e)
+    return doors
+
+
+@lru_cache(maxsize=128)
+def _silhouette(path, size, mtime):
+    """A logo or photo as a black-on-white silhouette that fits a size x size box (cached per file version)."""
+    with Image.open(path) as im:
+        im = im.convert("RGBA")
+        flat = Image.new("RGBA", im.size, (255, 255, 255, 255))
+        flat.alpha_composite(im)
+        gray = ImageOps.autocontrast(flat.convert("L"))
+    bbox = ImageOps.invert(gray).getbbox()          # trim white margins so the logo fills its box
+    if bbox:
+        gray = gray.crop(bbox)
+    gray.thumbnail((size, size), Image.LANCZOS)
+    return gray.point(lambda v: s.PAPER if v >= 200 else s.INK)   # anything not near-white becomes ink
+
+
+def picture(img, d, what, cx, cy, size, fg=s.INK, bg=s.PAPER):
+    """Draw a door's picture: a built-in name, or an image file as a silhouette in fg."""
+    if not isinstance(what, Path):
+        icon(d, what, cx, cy, size, fg, bg)
+        return
+    try:
+        sil = _silhouette(str(what), int(size), what.stat().st_mtime)
+    except OSError as e:
+        log.warning("advent picture %s could not be read: %s", what, e)
+        icon(d, "star", cx, cy, size, fg, bg)
+        return
+    mask = ImageOps.invert(sil)                      # ink where the logo is
+    img.paste(fg, (int(cx - sil.width / 2), int(cy - sil.height / 2)), mask)
+
+
 # --------------------------------------------------------------------- page ----
 
-def _grid(d, day, openedtoday, top):
+def _grid(img, d, doors, day, opened_today, top):
     """The 5x5 door grid; returns its right edge."""
     avail = s.PANEL[1] - s.MARGIN - top
     cell = (avail - (COLS - 1) * CELL_GAP) // COLS
@@ -226,7 +323,7 @@ def _grid(d, day, openedtoday, top):
         x0, y0 = s.MARGIN + c * (cell + CELL_GAP), top + r * (cell + CELL_GAP)
         x1, y1 = x0 + cell, y0 + cell
         cx, cy = (x0 + x1) // 2, (y0 + y1) // 2
-        open_ = n < day or (n == day and openedtoday)
+        open_ = n < day or (n == day and opened_today)
         if open_:
             fg, bg = (s.PAPER, s.INK) if n == day else (s.INK, s.PAPER)
             if n == day:
@@ -234,7 +331,7 @@ def _grid(d, day, openedtoday, top):
             else:
                 d.rounded_rectangle((x0, y0, x1, y1), radius=24, outline=s.INK, width=s.RULE)
             s.draw(d, (x0 + 18, y0 + 10), str(n), "LABEL", fill=fg, bold=True)
-            icon(d, DOORS[n][1], cx + 12, cy + 20, int(cell * 0.56), fg, bg)
+            picture(img, d, doors[n][1], cx + 12, cy + 20, int(cell * 0.56), fg, bg)
         else:
             d.rounded_rectangle((x0, y0, x1, y1), radius=24, outline=s.INK, width=s.RULE_HEAVY)
             if n == day:   # today's door, still shut: a second frame marks it
@@ -264,7 +361,7 @@ def _door(d, box, shut, number, fg, bg):
     d.ellipse((knob_x - 12, (y0 + y1) // 2 - 12, knob_x + 12, (y0 + y1) // 2 + 12), fill=fg)
 
 
-def _hero(d, day, shut, left, top):
+def _hero(img, d, doors, day, shut, left, top):
     x0, y0, x1, y1 = left, top, s.PANEL[0] - s.MARGIN, s.PANEL[1] - s.MARGIN
     finale = day == LAST
     fg, _ = s.card(d, (x0, y0, x1, y1), urgent=finale)
@@ -275,9 +372,9 @@ def _hero(d, day, shut, left, top):
 
     door = (cx - DOOR_W // 2, y0 + 170, cx + DOOR_W // 2, y0 + 170 + DOOR_H)
     d.rectangle((door[0] - 14, door[1] - 14, door[2] + 14, door[3] + 14), outline=fg, width=s.RULE_HEAVY)
-    caption, kind = DOORS[day]
+    caption, what = doors[day]
     if shut < 0.99:
-        icon(d, kind, (door[0] + door[2]) // 2 + 30, (door[1] + door[3]) // 2, 330, fg, bg)
+        picture(img, d, what, (door[0] + door[2]) // 2 + 30, (door[1] + door[3]) // 2, 340, fg, bg)
     _door(d, door, shut, day, fg, bg)
     if shut == OPEN:
         for sx, sy, r in ((door[2] + 2, door[1] - 50, 40), (door[2] - 20, door[3] + 54, 30), (x0 + 60, y0 + 150, 26)):
@@ -286,12 +383,17 @@ def _hero(d, day, shut, left, top):
     y = door[3] + 70
     if finale:
         if shut == OPEN:
-            for line in ("Merry", "Christmas!"):
+            for line in _two_lines(d, caption, "DISPLAY", inner) or ("Merry", "Christmas!"):
                 s.draw(d, (cx, y), line, "DISPLAY", fill=fg, anchor="ma")
                 y += 110
         return
     if shut == OPEN:
-        s.draw(d, (cx, y), s.fit_text(d, caption, "DISPLAY", inner), "DISPLAY", fill=fg, anchor="ma")
+        if s.text_width(d, caption, "DISPLAY") <= inner:
+            s.draw(d, (cx, y), caption, "DISPLAY", fill=fg, anchor="ma")
+        else:   # a longer caption gets two smaller lines
+            lines = _two_lines(d, caption, "HEADING", inner) or (s.fit_text(d, caption, "HEADING", inner),)
+            for i, line in enumerate(lines):
+                s.draw(d, (cx, y - 22 + 70 * i), line, "HEADING", fill=fg, anchor="ma")
     y += 140
     d.line((x0 + s.MARGIN + s.SAFE_EDGE, y, x1 - s.MARGIN - s.SAFE_EDGE, y), fill=fg, width=s.RULE)
     left_days = LAST - day
@@ -300,23 +402,39 @@ def _hero(d, day, shut, left, top):
     s.draw(d, (cx, y + 128), small, "BODY", fill=fg, anchor="ma")
 
 
-def render_advent(day: date, shut: float = OPEN, size=s.PANEL):
-    """One frame: the grid plus today's door, `shut` from 1.0 (closed) to OPEN. Pure black/white."""
+def _two_lines(d, text, role, max_w):
+    """Split text at the space that best balances two lines that each fit; None if there is no such split."""
+    words = text.split()
+    best = None
+    for i in range(1, len(words)):
+        a, b = " ".join(words[:i]), " ".join(words[i:])
+        wa, wb = s.text_width(d, a, role), s.text_width(d, b, role)
+        if wa <= max_w and wb <= max_w and (best is None or max(wa, wb) < best[0]):
+            best = (max(wa, wb), (a, b))
+    return best[1] if best else None
+
+
+def render_advent(day: date, shut: float = OPEN, size=s.PANEL, doors=None):
+    """One frame: the grid plus today's door, `shut` from 1.0 (closed) to OPEN. Pure black/white.
+
+    doors: {day: (caption, picture)}; defaults to the built-in DOORS (pass doors_from_config() for yours).
+    """
+    doors = doors or DOORS
     if size != s.PANEL:
         raise ValueError("the advent page is laid out for the full panel")
     img, d = s.new_canvas(size)
     s.header(img, "Advent calendar", clock_text=s.fmt_date(day))
     top = s.HEADER_H + s.MARGIN
-    right = _grid(d, day.day, shut == OPEN, top)
-    _hero(d, day.day, shut, right + s.MARGIN, top)
+    right = _grid(img, d, doors, day.day, shut == OPEN, top)
+    _hero(img, d, doors, day.day, shut, right + s.MARGIN, top)
     return img.point(lambda v: s.PAPER if v >= 128 else s.INK)   # A2-safe: no gray anti-aliasing
 
 
-def advent_frames(day: date, size=s.PANEL, show_s: float = 15.0):
-    """Today's door opening, as [(image, holdseconds), ...]; None outside December 1-25."""
+def advent_frames(day: date, size=s.PANEL, show_s: float = 15.0, doors=None):
+    """Today's door opening, as [(image, hold_seconds), ...]; None outside December 1-25."""
     if not in_season(day):
         return None
     step = min(FRAME_S, 0.4 * show_s / len(OPENING))
-    frames = [(render_advent(day, shut, size), step) for shut in OPENING]
-    frames.append((render_advent(day, OPEN, size), max(show_s - step * len(OPENING), step)))
+    frames = [(render_advent(day, shut, size, doors), step) for shut in OPENING]
+    frames.append((render_advent(day, OPEN, size, doors), max(show_s - step * len(OPENING), step)))
     return frames

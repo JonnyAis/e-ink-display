@@ -11,6 +11,7 @@ With $CI set, output names the file but never any part of the value, because CI 
 Your values are read from your own config.toml / .env, so the list of what to look for never enters the repo.
 Values that are also in config.example.toml (shared defaults) and very short values are ignored.
 """
+import ast
 import os
 import subprocess
 import sys
@@ -48,9 +49,15 @@ def _env_values(path):
 
 
 def _vocabulary():
-    """Built-in option names a config may pick, such as greeting styles. Choosing one is not personal data."""
+    """Built-in option names a config may pick (greeting styles, advent pictures). Choosing one is not personal."""
     # Read from the file names, not by importing app.greetings: CI runs this without Pillow installed.
-    return {p.stem for p in (ROOT / "app" / "greetings").glob("*.py") if not p.stem.startswith("_")}
+    names = {p.stem for p in (ROOT / "app" / "greetings").glob("*.py") if not p.stem.startswith("_")}
+    # Advent door pictures and their built-in captions (a config may pick "snowman" or caption a door "Snow day").
+    tree = ast.parse((ROOT / "app" / "pages" / "advent.py").read_text(encoding="utf-8"))
+    for node in tree.body:
+        if isinstance(node, ast.Assign) and any(getattr(t, "id", "") in ("PICTURES", "DOORS") for t in node.targets):
+            names |= {c.value for c in ast.walk(node.value) if isinstance(c, ast.Constant) and isinstance(c.value, str)}
+    return names
 
 
 def personal_values():

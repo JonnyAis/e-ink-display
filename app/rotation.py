@@ -168,10 +168,10 @@ def scores_page(leagues=("NFL", "NHL"), favorites=(), max_games=4, show_s=15.0) 
 def advent_page(show_s=15.0, today=None) -> Page:
     """The advent calendar door grid. Ready December 1-25 only; the rest of the year it skips itself."""
     from datetime import date
-    from app.pages.advent import advent_frames
+    from app.pages.advent import advent_frames, doors_from_config
 
     def build(size):
-        return advent_frames((today or date.today)(), size, show_s), False
+        return advent_frames((today or date.today)(), size, show_s, doors_from_config()), False
     return Page("advent", build, show_s)
 
 

@@ -101,3 +101,70 @@ def test_captions_fit_without_an_ellipsis():
         if n == advent.LAST:
             continue   # the finale is drawn on two lines
         assert style.fit_text(d, caption, "DISPLAY", inner) == caption, f"door {n}: '{caption}' is too long"
+
+
+# ---------- your own doors (config.toml [advent.doors]) ----------
+
+def _with_config(monkeypatch, tmp_path, text):
+    from app import config
+    cfg = tmp_path / "config.toml"
+    cfg.write_text(text)
+    monkeypatch.setenv("EINK_CONFIG", str(cfg))
+    config.reload()
+
+
+@pytest.fixture
+def reset_config():
+    from app import config
+    yield
+    config.reload()
+
+
+def test_config_replaces_doors(monkeypatch, tmp_path, reset_config):
+    from PIL import Image
+    logo = tmp_path / "logo.png"
+    Image.new("RGB", (50, 30), (200, 30, 40)).save(logo)
+    _with_config(monkeypatch, tmp_path, f"""
+[advent.doors]
+2 = {{ caption = "Our team", image = "{logo.as_posix()}" }}
+3 = {{ caption = "Scotland", picture = "flag_scotland" }}
+4 = {{ caption = "Missing", image = "nope/not-here.png" }}
+5 = {{ caption = "Odd", picture = "unicorn" }}
+30 = {{ caption = "Out of range", picture = "star" }}
+6 = {{ caption = "Just a new caption" }}
+""")
+    doors = advent.doors_from_config()
+    assert doors[2] == ("Our team", logo)
+    assert doors[3] == ("Scotland", "flag_scotland")
+    assert doors[4] == advent.DOORS[4] and doors[5] == advent.DOORS[5]   # bad entries fall back, never blank
+    assert doors[6] == ("Just a new caption", advent.DOORS[6][1])
+    assert sorted(doors) == list(range(1, 26))
+
+
+def test_image_door_becomes_a_black_and_white_silhouette(tmp_path):
+    from PIL import Image
+    logo = tmp_path / "logo.png"
+    im = Image.new("RGBA", (400, 200), (0, 0, 0, 0))
+    im.paste((10, 60, 160, 255), (100, 50, 300, 150))
+    im.save(logo)
+    doors = dict(advent.DOORS)
+    doors[4] = ("Logo", logo)
+    for img, _ in advent.advent_frames(date(2026, 12, 4), doors=doors):
+        assert {c for _, c in img.getcolors()} <= {0, 255}
+    # the open hero door shows the logo: a solid block of ink in the middle of the door
+    img = advent.advent_frames(date(2026, 12, 4), doors=doors)[-1][0]
+    assert img.getpixel((1546, 670)) == 0
+
+
+def test_unreadable_image_does_not_break_the_page(tmp_path):
+    bad = tmp_path / "bad.png"
+    bad.write_text("not an image")
+    doors = dict(advent.DOORS)
+    doors[4] = ("Broken", bad)
+    assert advent.advent_frames(date(2026, 12, 4), doors=doors)
+
+
+def test_long_captions_wrap_onto_two_lines():
+    from PIL import Image, ImageDraw
+    d = ImageDraw.Draw(Image.new("L", (10, 10)))
+    assert advent._two_lines(d, "A place we went this year", "HEADING", 504) is not None
