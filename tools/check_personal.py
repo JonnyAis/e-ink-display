@@ -47,6 +47,12 @@ def _env_values(path):
     return out
 
 
+def _vocabulary():
+    """Built-in option names a config may pick, such as greeting styles. Choosing one is not personal data."""
+    from app import greetings
+    return set(greetings.STYLE_MODULES)
+
+
 def personal_values():
     """Strings from your personal config and .env that must never be committed."""
     path = os.environ.get("EINK_PERSONAL_CONFIG") or config.personal_path()
@@ -56,6 +62,7 @@ def personal_values():
     values |= set(_env_values(ROOT / ".env"))
     values |= {t.strip() for t in os.environ.get("EINK_PRIVATE_TERMS", "").splitlines()}
     shared = set(_strings(config._read(config.EXAMPLE)))
+    shared |= _vocabulary()   # setting values that name a built-in option (a greeting style) are not personal
     return sorted(v for v in values if len(v) >= MIN_LEN and v not in shared)
 
 
