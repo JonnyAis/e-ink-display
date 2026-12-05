@@ -36,19 +36,19 @@ FRAME_S = 0.8                  # hold per opening frame; the open door gets the 
 
 # What is behind each door: (caption, picture). Day 25 is the finale.
 DOORS = {
-    1: ("Snowflake", "snowflake"), 2: ("Mitten", "mitten"), 3: ("Candle", "candle"), 4: ("Snowman", "snowman"),
+    1: ("Snowflake", "snowflake"), 2: ("Mitten", "mitten"), 3: ("Candle", "candle"), 4: ("Hanukkah", "menorah"),
     5: ("Bell", "bell"), 6: ("Gingerbread", "gingerbread"), 7: ("Ornament", "ornament"), 8: ("Cocoa", "mug"),
     9: ("Holly", "holly"), 10: ("Star", "star"), 11: ("Jingle bells", "bell"), 12: ("Candy cane", "cane"),
     13: ("Present", "gift"), 14: ("Moon", "moon"), 15: ("Santa hat", "hat"), 16: ("Sled", "sled"),
     17: ("Warm wishes", "heart"), 18: ("Lights", "bulb"), 19: ("Cookie", "cookie"), 20: ("Snow globe", "globe"),
-    21: ("Wreath", "wreath"), 22: ("Snow day", "snowflake"), 23: ("Wish", "star"), 24: ("Stockings", "stocking"),
+    21: ("Wreath", "wreath"), 22: ("Snowman", "snowman"), 23: ("Wish", "star"), 24: ("Stockings", "stocking"),
     25: ("Merry Christmas!", "tree"),
 }
 
 
 # Every built-in picture `icon()` can draw. Doors in config.toml may name one of these.
 PICTURES = ("star", "tree", "snowflake", "bell", "gift", "snowman", "cane", "ornament", "candle", "mitten", "heart",
-            "moon", "stocking", "gingerbread", "mug", "hat", "sled", "bulb", "cookie", "globe", "wreath", "holly",
+            "moon", "stocking", "gingerbread", "mug", "hat", "sled", "bulb", "cookie", "globe", "wreath", "holly", "menorah",
             "flag_england", "flag_scotland")
 # Default captions for pictures that name something (used when a door picks the picture without a caption).
 PICTURE_CAPTIONS = {"flag_england": "England", "flag_scotland": "Scotland"}
@@ -140,6 +140,19 @@ def icon(d, kind, cx, cy, size, fg=s.INK, bg=s.PAPER):
         d.rectangle(box(-0.2, -0.72, 0.2, -0.5), fill=fg)
         dot(0, 0.18, 0.7)
         line([(-0.7 + 0.2 * k, 0.18 + (0.1 if k % 2 else -0.1)) for k in range(8)], fill=bg)
+    elif kind == "menorah":
+        # Nine candles: four each side and a taller shamash in the middle, on curved arms and a stand.
+        base = 0.18
+        for k in range(-4, 5):
+            x = k * 0.2
+            top = -0.42 if k == 0 else -0.28
+            d.rectangle(box(x - 0.055, top, x + 0.055, base - (0 if k == 0 else 0.02)), fill=fg)
+            poly([(x - 0.05, top - 0.04), (x + 0.05, top - 0.04), (x, top - 0.24)], fill=fg)
+        for k in range(1, 5):
+            r = k * 0.2
+            d.arc(box(-r, base - r, r, base + r), 0, 180, fill=fg, width=max(3, lw * 2 // 3))
+        line([(0, base), (0, 0.8)], width=round(0.12 * u))
+        d.rounded_rectangle(box(-0.5, 0.74, 0.5, 0.88), radius=0.06 * u, fill=fg)
     elif kind == "candle":
         d.ellipse(box(-0.17, -0.68, 0.17, -0.34), fill=fg)
         poly([(-0.16, -0.54), (0.16, -0.54), (0, -0.95)], fill=fg)

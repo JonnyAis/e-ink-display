@@ -181,6 +181,6 @@ def test_built_in_names_are_not_personal_terms(monkeypatch):
     spec = importlib.util.spec_from_file_location("cp", Path(advent.__file__).parents[2] / "tools" / "check_personal.py")
     cp = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(cp)
-    monkeypatch.setenv("EINK_PRIVATE_TERMS", "Scotland\nsnowman\nSnow day\nzz-private")
+    monkeypatch.setenv("EINK_PRIVATE_TERMS", "Scotland\nsnowman\nHanukkah\nzz-private")
     values = cp.personal_values()
-    assert "zz-private" in values and not {"Scotland", "snowman", "Snow day"} & set(values)
+    assert "zz-private" in values and not {"Scotland", "snowman", "Hanukkah"} & set(values)
