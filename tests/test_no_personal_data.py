@@ -53,3 +53,11 @@ def test_ci_output_never_shows_any_part_of_a_value(monkeypatch, capsys):
 def test_leak_finder_catches_a_value():
     assert check.find_leaks(["site.api.espn.com"])          # a string we know is in the repo
     assert not check.find_leaks(["zz-" + "absent" + "-zz"])  # built at runtime so this file does not contain it
+
+
+def test_built_in_option_names_are_not_personal(monkeypatch):
+    """A config that picks a greeting style (e.g. style = "slow_build") must not block the code that defines it."""
+    monkeypatch.setenv("EINK_PRIVATE_TERMS", "slow_build\nspooky\nzz-term-from-ci")
+    values = check.personal_values()
+    assert "slow_build" not in values and "spooky" not in values
+    assert "zz-term-from-ci" in values

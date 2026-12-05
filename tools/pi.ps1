@@ -51,6 +51,7 @@ Pi-Push <file>     Copy a local file to the app dir (backs up the remote file fi
 Pi-Deploy          Install the committed app on the Pi: backup, check, restart, verify, auto-rollback
 Pi-Rollback        Put back the version from before the last Pi-Deploy and restart
 Pi-PushConfig      Copy your local config.toml to the Pi and restart (old one comes back if it won't load)
+Pi-PushAdvent      Copy your advent door pictures (assets\advent) to the Pi; no restart needed
 Pi-InstallAutoDeploy  One-time: let the Pi deploy itself whenever the 'live' tag moves on GitHub
 Pi-Ship            Deploy what's on GitHub main: confirm its checks passed, move 'live', report the result
 Pi-SyncPrivacyTerms  Update the GitHub secret that CI uses to scan for your personal values
@@ -281,6 +282,18 @@ function Pi-PushConfig {
     scp @script:SshOpts -q $cfg "$(Pi-Target):$remote/config.toml"
     ssh @script:SshOpts -o BatchMode=yes (Pi-Target) `
         "APP_DIR=$script:PiApp SERVICE=$script:PiService bash $remote/pi_deploy.sh config $remote/config.toml; rc=`$?; rm -rf $remote; exit `$rc"
+}
+
+function Pi-PushAdvent {
+    # Your advent door pictures (logos, photos) live in assets\advent in the project root: git-ignored, never on GitHub.
+    # config.toml points at them, e.g. 4 = { caption = "...", image = "assets/advent/team.png" }. This copies the
+    # folder to the same place on the Pi, which deploys never touch. The page picks them up within a couple of minutes;
+    # run Pi-PushConfig too if you changed [advent.doors].
+    $src = Join-Path $script:ProjectRoot "assets\advent"
+    if (-not (Test-Path $src)) { Write-Warning "No $src folder yet (see docs/CONFIG.md, Advent calendar)."; return }
+    ssh @script:SshOpts -o BatchMode=yes (Pi-Target) "mkdir -p $script:PiApp/assets/advent"
+    scp @script:SshOpts -q -r (Join-Path $src "*") "$(Pi-Target):$script:PiApp/assets/advent/"
+    Write-Host "Copied $((Get-ChildItem $src -File).Count) file(s) to $(Pi-Target):$script:PiApp/assets/advent"
 }
 
 function Pi-InstallAutoDeploy {

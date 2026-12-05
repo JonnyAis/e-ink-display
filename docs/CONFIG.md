@@ -49,6 +49,36 @@ Values that are also in `config.example.toml` are ignored, so following the exam
 
 Git history is not rewritten by any of this: anything committed before stays in history.
 
+## Advent calendar
+A door-grid advent calendar joins the rotation by itself from December 1 to 25 and drops out after Christmas Day.
+It is on unless you turn it off:
+```toml
+[advent]
+enabled = false        # never show it
+show_secs = 15         # how long it stays up
+```
+
+### Your own doors
+Replace any door with your own picture and caption: a logo, a flag, a photo. Logos and photos are private, so they
+never go in the repo: put the files in `assets/advent/` in the project root (git-ignored, and deploys never touch
+`assets/` on the Pi), then list them in `config.toml`:
+```toml
+[advent.doors]
+4 = { caption = "Our team", image = "assets/advent/team.png" }     # PNG or JPG; transparent PNGs work best
+5 = { caption = "Scotland", picture = "flag_scotland" }            # or a built-in picture
+6 = { caption = "Snow day" }                                       # keep the picture, change the caption
+```
+Doors you leave out keep their built-in picture. Images become black-and-white silhouettes (anything that isn't
+near-white turns black), trimmed and centred; simple, bold logos read best. Long captions wrap onto two lines.
+A missing or broken image falls back to the built-in door, so the page never shows a blank.
+
+Built-in pictures: `star`, `tree`, `snowflake`, `bell`, `gift`, `snowman`, `cane`, `ornament`, `candle`, `mitten`,
+`heart`, `moon`, `stocking`, `gingerbread`, `mug`, `hat`, `sled`, `bulb`, `cookie`, `globe`, `wreath`, `holly`,
+`flag_england`, `flag_scotland`.
+
+On the Pi: `Pi-PushAdvent` copies `assets\advent` over, and `Pi-PushConfig` sends the `config.toml` change.
+Preview on your PC with `python -m app.preview_advent` (it shows demo logos, not yours).
+
 ## Greetings
 Short full-screen "hello, <name>" moments over the bus screen. Off unless you list them; one block each:
 ```toml

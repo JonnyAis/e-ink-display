@@ -11,6 +11,7 @@ With $CI set, output names the file but never any part of the value, because CI 
 Your values are read from your own config.toml / .env, so the list of what to look for never enters the repo.
 Values that are also in config.example.toml (shared defaults) and very short values are ignored.
 """
+import ast
 import os
 import subprocess
 import sys
@@ -47,6 +48,18 @@ def _env_values(path):
     return out
 
 
+def _vocabulary():
+    """Built-in option names a config may pick (greeting styles, advent pictures). Choosing one is not personal."""
+    # Read from the file names, not by importing app.greetings: CI runs this without Pillow installed.
+    names = {p.stem for p in (ROOT / "app" / "greetings").glob("*.py") if not p.stem.startswith("_")}
+    # Advent door pictures and their built-in captions (a config may pick "snowman" or caption a door "Snow day").
+    tree = ast.parse((ROOT / "app" / "pages" / "advent.py").read_text(encoding="utf-8"))
+    for node in tree.body:
+        if isinstance(node, ast.Assign) and any(getattr(t, "id", "") in ("PICTURES", "PICTURE_CAPTIONS", "DOORS") for t in node.targets):
+            names |= {c.value for c in ast.walk(node.value) if isinstance(c, ast.Constant) and isinstance(c.value, str)}
+    return names
+
+
 def personal_values():
     """Strings from your personal config and .env that must never be committed."""
     path = os.environ.get("EINK_PERSONAL_CONFIG") or config.personal_path()
@@ -56,6 +69,7 @@ def personal_values():
     values |= set(_env_values(ROOT / ".env"))
     values |= {t.strip() for t in os.environ.get("EINK_PRIVATE_TERMS", "").splitlines()}
     shared = set(_strings(config._read(config.EXAMPLE)))
+    shared |= _vocabulary()   # setting values that name a built-in option (a greeting style) are not personal
     return sorted(v for v in values if len(v) >= MIN_LEN and v not in shared)
 
 
