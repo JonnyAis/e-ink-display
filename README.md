@@ -10,6 +10,7 @@ preview any page as a PNG on your PC without hardware.
 | Path | Purpose |
 |---|---|
 | `config.example.toml` | **Your settings** (team, bus stops, greeting): copy to `config.toml`, which is git-ignored. See `docs/CONFIG.md` |
+| `docs/SETTINGS_PAGE.md` | **The settings page** the Pi serves on your home network: change stops, rotation, sports, greetings and advent doors from a phone |
 | `app/style.py` | **Visual style**: type roles, inks, header/card/badge components (every page uses it) |
 | `app/pages/team.py` | Team page for the NBA team in your config: next/live game hero, schedule, standings, last-game box score (ESPN) |
 | `app/pages/sports.py` | Generic multi-league scoreboard page |

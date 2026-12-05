@@ -6,6 +6,7 @@
 #   pi_deploy.sh config   <config.toml>              install new settings for the current app (same checks/rollback)
 #   pi_deploy.sh rollback                              restore the most recent backup and restart
 #   pi_deploy.sh check                                 is the service healthy right now?
+# After a good deploy it also (re)starts the settings page (eink-settings.service, app/web) unless [web] enabled = false.
 #
 # Environment: APP_DIR (default ~/transit-display), SERVICE (default transit-display.service),
 #              SETTLE_SECS (default 45: how long the new version must run cleanly), KEEP (backups kept, default 5).
@@ -117,6 +118,7 @@ deploy() {
     if restart_and_verify; then
         prune
         log "OK: new version is running"
+        settings_page || log "WARNING: could not set up the settings page"
     else
         log "rolling back to $backup"
         restore "$backup"
@@ -148,6 +150,41 @@ set_config() {   # install a new config.toml for the current app; restores the o
     fi
 }
 
+settings_page() {   # keep the settings page (app/web) running alongside the display; never fails a deploy
+    local unit=/etc/systemd/system/eink-settings.service want
+    mkdir -p "$APP_DIR/tools"
+    install -m 755 "$0" "$APP_DIR/tools/pi_deploy.sh"      # the page saves settings through this script
+    if [ ! -f "$APP_DIR/app/web/server.py" ] || ! (cd "$APP_DIR" && "$PY" -c "
+from app import config; import sys; sys.exit(0 if config.get('web.enabled', True) is not False else 1)"); then
+        sudo -n systemctl disable --now eink-settings.service 2>/dev/null || true
+        log "settings page is off"; return 0
+    fi
+    want="[Unit]
+Description=E-ink display: settings page on the home network
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=$USER
+WorkingDirectory=$APP_DIR
+Environment=APP_DIR=$APP_DIR
+ExecStart=$PY -m app.web.server
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target"
+    if [ "$(cat "$unit" 2>/dev/null)" != "$want" ]; then
+        printf '%s\n' "$want" | sudo -n tee "$unit" >/dev/null && sudo -n systemctl daemon-reload
+        sudo -n systemctl enable eink-settings.service >/dev/null 2>&1 || true
+    fi
+    if sudo -n systemctl restart eink-settings.service; then
+        log "settings page running on port $(cd "$APP_DIR" && "$PY" -c "from app import config; print(config.get('web.port', 8080))")"
+    else
+        log "WARNING: the settings page did not start (the display itself is fine); see journalctl -u eink-settings"
+    fi
+}
+
 rollback() {
     local last; last="$(ls -1d "$BACKUPS"/*/ 2>/dev/null | sort | tail -n 1 || true)"; last="${last%/}"
     [ -n "$last" ] || die "no backups in $BACKUPS"
@@ -161,5 +198,5 @@ case "${1:-}" in
     config)   shift; set_config "$@" ;;
     rollback) rollback ;;
     check)    systemctl is-active "$SERVICE"; echo "NRestarts=$(restarts)" ;;
-    *)        sed -n '2,13p' "$0"; exit 2 ;;
+    *)        sed -n '2,14p' "$0"; exit 2 ;;
 esac
