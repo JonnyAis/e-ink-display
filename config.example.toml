@@ -42,3 +42,8 @@ show_secs = 15               # time it stays up (today's door opens in the first
 # style = "spooky"
 # every_secs = 60       # how often
 # show_secs = 2         # how long it stays up (must be less than every_secs); about 10 for slow_build
+
+[web]
+# The settings page the Pi serves on your home network: http://<your Pi's name>.local:8080/ (see docs/SETTINGS_PAGE.md).
+enabled = true
+port = 8080
