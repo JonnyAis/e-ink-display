@@ -84,13 +84,15 @@ Short full-screen "hello, <name>" moments over the bus screen. Off unless you li
 ```toml
 [[greetings]]
 name = "Alex"          # empty -> a plain "hello"
-style = "spooky"       # "spooky" (one frame), "slow_build" (the name builds letter by letter) or "ballpark"
+style = "spooky"       # "spooky" (one frame), "slow_build" (the name builds letter by letter), "ballpark" or "christmas"
 every_secs = 60        # how often
 show_secs = 2          # how long it stays up; must be less than every_secs
 ```
 For `slow_build`, give it about 10 seconds (`show_secs = 10`): roughly two thirds builds the name, the rest holds it.
 For `ballpark` (a home run that bursts into fireworks, then the name with fireworks and baseballs), give it about
 8 seconds: the hit and the bursts take a bit under half, the rest holds the name.
+`christmas` is a snowy-night slow build: the name builds letter by letter while snow falls and a string of lights
+switches on bulb by bulb, then the trees' stars shine. Give it about 10 seconds, like `slow_build`.
 Entries with an unknown style or a `show_secs` that isn't shorter than `every_secs` are logged and skipped.
 The older single setting `[greeting] name = "..."` still works and means one spooky greeting every 60 s for 2 s.
 The names are personal values, so after adding one, refresh the CI copy with `Pi-SyncPrivacyTerms`, and copy your

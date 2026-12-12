@@ -279,7 +279,7 @@ document.addEventListener('click',async e=>{const b=e.target.closest('button,[da
   if(D.play)return showPage('greeting',{index:+D.play});
   if(D.gadd!=null){S.greetings.push({name:'',style:'spooky',every_secs:3600,show_secs:2});render();return showPage('greeting',{index:S.greetings.length-1})}
   if(D.gdel!=null){S.greetings.splice(+D.gdel,1);render();return S.greetings.length?showPage('greeting',{index:0}):showPage('bus')}
-  if(D.gstyle){const[i,v]=D.gstyle.split(',');const g=S.greetings[+i];g.style=v;if(v=='slow_build'&&g.show_secs<10)g.show_secs=10;if(v=='spooky'&&g.show_secs>5)g.show_secs=2;render();return showPage('greeting',{index:+i})}
+  if(D.gstyle){const[i,v]=D.gstyle.split(',');const g=S.greetings[+i];g.style=v;if((v=='slow_build'||v=='christmas')&&g.show_secs<10)g.show_secs=10;if(v=='ballpark'&&g.show_secs<8)g.show_secs=8;if(v=='spooky'&&g.show_secs>5)g.show_secs=2;render();return showPage('greeting',{index:+i})}
   if(D.door){advSel=+D.door;render();return showPage('advent',{day:advSel})}
   if(D.apic){const d=S.advent.doors[advSel]={...(S.advent.doors[advSel]||{})};delete d.image;delete d.picture;d[D.kind]=D.apic;
     if(advSel!=25&&!d.caption&&D.kind=='image')d.caption=D.apic.split('/').pop().replace('.png','').replace(/-/g,' ');render();return showPage('advent',{day:advSel})}

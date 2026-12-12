@@ -152,3 +152,16 @@ def test_slow_build_adds_letters_one_frame_at_a_time(name, built):
 def test_slow_build_caps_the_number_of_steps():
     frames = greetings.render("slow_build", "Abcdefghijklmnop", show_s=10.0)
     assert len(frames) <= 8
+
+
+def test_christmas_builds_the_name_and_lights_every_bulb_at_the_end():
+    with record_drawing() as rec:
+        frames = greetings.render("christmas", "Sam", show_s=10.0)
+    assert [t for _, t in rec.texts] == ["S", "Sa", "Sam"]
+    assert abs(sum(hold for _, hold in frames) - 10.0) < 1e-6
+    assert frames[-1][1] > frames[0][1]          # the finished name holds longest
+    for img, _ in frames:                         # every frame is A2-safe
+        assert {c for _, c in img.getcolors()} <= {0, 255}
+    # more lights are on (more white) as the name builds
+    white = [img.histogram()[255] for img, _ in frames]
+    assert white[-1] > white[0]
