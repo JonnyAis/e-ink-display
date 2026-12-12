@@ -19,7 +19,7 @@ except ModuleNotFoundError:  # Python < 3.11
     import tomli as tomllib
 
 LEAGUES = ("NBA", "NFL", "NHL", "MLB", "MLS")      # what app/services/sports_data.py knows
-GREETING_STYLES = ("spooky", "slow_build")
+GREETING_STYLES = ("spooky", "slow_build", "ballpark", "christmas")
 PAGES = ("team", "scores")
 MIN_PAGE_SECS = 8          # a full refresh takes 2-3 s of a page's time
 
@@ -139,7 +139,7 @@ def check(form: dict) -> list[dict]:
             add("error", "greetings", f"{label}: how often and how long must be numbers of seconds.")
         elif show >= every:
             add("error", "greetings", f"{label}: it must stay up for less time than how often it comes back.")
-        elif gr.get("style") == "slow_build" and show < 6:
+        elif gr.get("style") in ("slow_build", "christmas") and show < 6:
             add("warning", "greetings", f"{label}: slow build needs about 10 seconds to finish the name.")
 
     adv, mod = form.get("advent"), advent_module()
