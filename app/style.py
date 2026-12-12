@@ -50,13 +50,15 @@ ROLES = {
     # docs/STYLE_GUIDE.md, "Display faces"). Never use them for data.
     "SPOOKY":  (320, "spooky"),   # Creepster, SIL OFL 1.1 (Font Diner, Inc)
     "BUBBLY":  (440, "bubbly"),   # Sniglet ExtraBold, SIL OFL 1.1 (Haley Fiege and others)
+    "VARSITY": (240, "varsity"),  # Graduate, SIL OFL 1.1 (The Graduate Project Authors)
 }
-INTERLUDE_ROLES = frozenset({"SPOOKY", "BUBBLY"})   # roles only greetings (app/greetings/) may use
+INTERLUDE_ROLES = frozenset({"SPOOKY", "BUBBLY", "VARSITY"})   # roles only greetings (app/greetings/) may use
 assert all(size >= MIN_TEXT_PX for size, _ in ROLES.values())
 
 _BUNDLED = Path(__file__).resolve().parent / "assets" / "fonts"
 _FILES = {"regular": "Barlow-Regular.ttf", "bold": "Barlow-SemiBold.ttf",
-          "spooky": "Creepster-Regular.ttf", "bubbly": "Sniglet-ExtraBold.ttf"}
+          "spooky": "Creepster-Regular.ttf", "bubbly": "Sniglet-ExtraBold.ttf",
+          "varsity": "Graduate-Regular.ttf"}
 _OVERRIDE = {"regular": "Font-Regular.ttf", "bold": "Font-Bold.ttf"}  # optional EINK_FONT_DIR
 
 

@@ -35,6 +35,7 @@ Designed for the 1872x1404 panel (about 10.3 in, ~227 ppi; confirm from your pan
 | LABEL | 44 | Captions, units, status tags (the minimum) |
 | SPOOKY | 320 | **Greetings only.** Creepster novelty face; see "Display faces" below |
 | BUBBLY | 440 | **Greetings only.** Sniglet bubble letters for the slow-build greeting; see "Display faces" below |
+| VARSITY | 240 | **Greetings only.** Graduate collegiate letters for the ballpark greeting; see "Display faces" below |
 
 | Ink | Value | Use |
 |---|---|---|
@@ -56,6 +57,7 @@ full-screen "hello, <name>" moments. Today there are two:
 |---|---|---|
 | `SPOOKY` (320 px) | Creepster, `app/assets/fonts/Creepster-Regular.ttf` | Copyright 2011 Font Diner, Inc; SIL Open Font License 1.1 (`OFL-Creepster.txt`). "Creepster" is a Reserved Font Name, so a modified copy must be renamed |
 | `BUBBLY` (440 px) | Sniglet ExtraBold, `app/assets/fonts/Sniglet-ExtraBold.ttf` | Copyright 2008 Haley Fiege, 2012 Brenda Gallo, 2013 Pablo Impallari; SIL Open Font License 1.1 (`OFL-Sniglet.txt`) |
+| `VARSITY` (240 px) | Graduate, `app/assets/fonts/Graduate-Regular.ttf` | Copyright 2012 The Graduate Project Authors; SIL Open Font License 1.1 (`OFL-Graduate.txt`). "Graduate" is a Reserved Font Name |
 
 Rules, enforced by tests:
 

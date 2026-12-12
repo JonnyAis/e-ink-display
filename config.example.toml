@@ -35,13 +35,13 @@ show_secs = 15               # time it stays up (today's door opens in the first
 # 5 = { caption = "Scotland", picture = "flag_scotland" }
 
 # Greetings: short full-screen "hello, <name>" moments over the bus screen. Off unless you list some here.
-# One [[greetings]] block per greeting (see docs/CONFIG.md). Styles: "spooky", "slow_build" (app/greetings/).
+# One [[greetings]] block per greeting (see docs/CONFIG.md). Styles: "spooky", "slow_build", "ballpark" (app/greetings/).
 #
 # [[greetings]]
 # name = "Alex"         # empty -> a plain "hello"
 # style = "spooky"
 # every_secs = 60       # how often
-# show_secs = 2         # how long it stays up (must be less than every_secs); about 10 for slow_build
+# show_secs = 2         # how long it stays up (must be less than every_secs); about 10 for slow_build, 8 for ballpark
 
 [web]
 # The settings page the Pi serves on your home network: http://<your Pi's name>.local:8080/ (see docs/SETTINGS_PAGE.md).
