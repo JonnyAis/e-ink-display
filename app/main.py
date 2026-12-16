@@ -8,6 +8,7 @@ from IT8951.display import AutoEPDDisplay
 from IT8951 import constants
 from app.predictor.pace import DeterministicPredictor
 from app import rotation as sports_rotation
+from app import arrivals
 from app import greetings as greeting_mod
 
 # ========= ORIENTATION & SPEED =========
@@ -134,29 +135,11 @@ def oba_arrivals(stop_id, max_items=5, timeout=6):
     url = f"https://api.pugetsound.onebusaway.org/api/where/arrivals-and-departures-for-stop/{stop_id}.json"
     r = requests.get(url, params={"key": OBA_KEY, "minutesBefore": 0, "minutesAfter": 90}, timeout=timeout)
     r.raise_for_status()
-    arr = r.json()["data"]["entry"]["arrivalsAndDepartures"]
-    out = []
-    for a in arr[: max_items * 2]:  # overscan a little to skip empties
-        when = (a.get("predictedArrivalTime") or a.get("predictedDepartureTime") or
-                a.get("scheduledArrivalTime") or a.get("scheduledDepartureTime"))
-        if when is None:
-            continue
-        out.append({
-            "route": a.get("routeShortName") or "?",
-            "routeId": a.get("routeId"),
-            "directionId": a.get("directionId"),
-            "tripId": a.get("tripId"),
-            "vehicleId": a.get("vehicleId"),
-            "stopSequence": a.get("stopSequence"),
-            "headsign": (a.get("tripHeadsign") or "").strip(),
-            "arrive_dt": datetime.fromtimestamp(when/1000),
-            "stops": a.get("numberOfStopsAway"),
-            "distanceFromStop": a.get("distanceFromStop"),  # some feeds expose this
-            "pred": bool(a.get("predictedArrivalTime") or a.get("predictedDepartureTime")),
-        })
-        if len(out) >= max_items:
-            break
-    return out
+    try:
+        payload = r.json()
+    except ValueError:
+        raise arrivals.OBAError("OneBusAway returned a non-JSON page")
+    return arrivals.parse_oba(payload, max_items)
 
 # ========= IT8951 helpers (unchanged) =========
 def mode_code(m):
@@ -379,7 +362,18 @@ def render_nav_complete(W_safe, now_dt, logo_cache):
     # Right-align date text 
     d.text((date_right_edge - d2w, dy_text + d1h + DATE_LINE_GAP), date, font=FONT_DATE, fill=255)
 
+    # Stale-data badge lives inside the nav, because the nav is repainted every second
+    # (a badge drawn on top of it separately was wiped within a second and never seen).
+    if NAV_BADGE_TEXT:
+        bx1, by1, bx2, by2 = nav_badge_box(W_safe, CLOCK_W_MAX)
+        badge = render_nav_badge(NAV_BADGE_TEXT, (bx2 - bx1, by2 - by1))
+        bar.paste(badge, (bx1, by1))
+        ImageDraw.Draw(bar).rectangle((bx1, by1, bx2 - 1, by2 - 1), outline=255, width=2)
+
     return bar
+
+# Set by the main loop while bus data is stale ("STALE 12m"); None hides the badge.
+NAV_BADGE_TEXT = None
 
 # ========= Columns (unchanged layout you liked) =========
 CARD_H   = int(128 * 1.25)  # 160
@@ -527,19 +521,26 @@ def filter_visible_buses(items, now, is_downtown=False):
                 break
     return visible_items
 
-def render_card_column(W, H, title, items, blink_state=False, is_downtown=False):
+def render_card_column(W, H, title, items, blink_state=False, is_downtown=False, note=None):
     """Render card column with optional blinking background for urgent entries.
     blink_state: True/False for grey background visibility on urgent entries
-    is_downtown: True for downtown column (3min urgent), False for uptown (5min urgent)"""
+    is_downtown: True for downtown column (3min urgent), False for uptown (5min urgent)
+    note: one line shown under the last card, e.g. "Last update 3:05 AM" or "No buses in the next 90 min"."""
     img = Image.new('L', (W, H), 255)
     d   = ImageDraw.Draw(img)
     d.text((4, 0), title, font=FONT_H2, fill=0)
     y = TITLE_Y
     now = datetime.now()
-    
+
     # Filter out hidden buses (departed >30s ago)
     visible_items = filter_visible_buses(items, now, is_downtown)
-    
+
+    if note:
+        # Where the next card would go, so it never overlaps a card.
+        n = min(len(visible_items), 5)
+        ny = min(TITLE_Y + n * (CARD_H + 50) + 16, H - 50)
+        d.text((4, ny), note, font=FONT_BODY, fill=0 if not visible_items else 90)
+
     for display_idx, it in enumerate(visible_items):
         # Use display_idx for urgency check (first visible bus gets urgent status)
         state = get_bus_state(it, display_idx, now, is_downtown)
@@ -703,6 +704,7 @@ def main():
     poll_interval   = POLL_BASE_SECS
     last_fetch_t    = 0.0
     last_ok_time    = None
+    last_ok_dt      = None     # wall-clock time of the last good poll (for "Last update 3:05 AM")
     last_minute     = now.minute
     last_left_img   = None
     last_right_img  = None
@@ -722,8 +724,9 @@ def main():
         boxes = []
         y = y1 + TITLE_Y
         for _ in range(5):
-            boxes.append((x1, y, x2, y + CARD_H))
-            y += CARD_H + GAP_V
+            # Same pitch as render_card_column (CARD_H + 50), so a diff covers the whole card incl. headsign.
+            boxes.append((x1, y, x2, min(y + CARD_H + 50, y2)))
+            y += CARD_H + 50
         return boxes
 
     # Precompute status message areas for targeted blinking - measure actual text dimensions
@@ -764,12 +767,37 @@ def main():
     left_status_boxes = status_msg_boxes(LEFT_BOX)
     right_status_boxes = status_msg_boxes(RIGHT_BOX)
 
+    global NAV_BADGE_TEXT
+
+    def show_stale_columns(now):
+        """No good poll for a while: drop buses that have already come, and say when the data is from."""
+        nonlocal last_left_img, last_right_img, last_left_data, last_right_data
+        last_left_data  = arrivals.drop_past(last_left_data,  now)
+        last_right_data = arrivals.drop_past(last_right_data, now)
+        lw = LEFT_BOX[2]-LEFT_BOX[0];  lh = LEFT_BOX[3]-LEFT_BOX[1]
+        rw = RIGHT_BOX[2]-RIGHT_BOX[0]; rh = RIGHT_BOX[3]-RIGHT_BOX[1]
+        new_left  = render_card_column(lw, lh, TITLE_LEFT,  last_left_data,  False, is_downtown=True,
+                                       note=arrivals.column_note(last_ok_dt, now, len(last_left_data)))
+        new_right = render_card_column(rw, rh, TITLE_RIGHT, last_right_data, False, is_downtown=False,
+                                       note=arrivals.column_note(last_ok_dt, now, len(last_right_data)))
+        if last_left_img is None or ImageChops.difference(last_left_img, new_left).getbbox():
+            draw_partial(display, LEFT_BOX, new_left, MODE_GL16)
+        if last_right_img is None or ImageChops.difference(last_right_img, new_right).getbbox():
+            draw_partial(display, RIGHT_BOX, new_right, MODE_GL16)
+        last_left_img, last_right_img = new_left, new_right
+
     while True:
         t0 = time.monotonic()
         now = datetime.now()
 
         # ---- Nav refresh: unified patch prevents white line gaps ----
         if now.minute != last_minute:
+            NAV_BADGE_TEXT = arrivals.stale_badge(last_ok_dt, now)
+            if arrivals.is_stale(last_ok_dt, now):
+                try:
+                    show_stale_columns(now)
+                except Exception as e:
+                    logging.error("stale redraw failed: %s", e)
             # Full nav redraw on minute change
             nav_complete = render_nav_complete(W_SAFE, now, logo_cache)
             draw_partial(display, NAV_BOX, nav_complete, MODE_GL16)
@@ -849,14 +877,20 @@ def main():
                 prev_left_raw  = last_left_data  if 'last_left_data'  in locals() else []
                 prev_right_raw = last_right_data if 'last_right_data' in locals() else []
 
-                # Enhance (replace arrive_dt based on fusion)
+                # Enhance (replace arrive_dt based on fusion). The predictor is a nice-to-have: if it
+                # fails (e.g. its SQLite file can't be written), show the API's own times instead of nothing.
                 now = datetime.now()
-                left  = predictor.enhance(left,  now)
-                right = predictor.enhance(right, now)
-
-                # Learn from movement (use raw feeds pre-filtering)
-                predictor.observe(prev_left_raw,  left,  now)
-                predictor.observe(prev_right_raw, right, now)
+                last_ok_dt = now
+                NAV_BADGE_TEXT = None
+                try:
+                    left_e  = predictor.enhance(left,  now)
+                    right_e = predictor.enhance(right, now)
+                    # Learn from movement (use raw feeds pre-filtering)
+                    predictor.observe(prev_left_raw,  left_e,  now)
+                    predictor.observe(prev_right_raw, right_e, now)
+                    left, right = left_e, right_e
+                except Exception as e:
+                    logging.error("predictor failed, using API times: %s", e)
 
                 # Log prediction performance for monitoring
                 for side, arr in (("L", left), ("R", right)):
@@ -921,8 +955,10 @@ def main():
 
                 lw = LEFT_BOX[2]-LEFT_BOX[0];  lh = LEFT_BOX[3]-LEFT_BOX[1]
                 rw = RIGHT_BOX[2]-RIGHT_BOX[0]; rh = RIGHT_BOX[3]-RIGHT_BOX[1]
-                new_left  = render_card_column(lw, lh, TITLE_LEFT,  visible_left, False, is_downtown=True)   # Downtown = 3min urgent
-                new_right = render_card_column(rw, rh, TITLE_RIGHT, visible_right, False, is_downtown=False) # Uptown = 5min urgent
+                new_left  = render_card_column(lw, lh, TITLE_LEFT,  visible_left, False, is_downtown=True,   # Downtown = 3min urgent
+                                               note=arrivals.column_note(last_ok_dt, now, len(visible_left)))
+                new_right = render_card_column(rw, rh, TITLE_RIGHT, visible_right, False, is_downtown=False, # Uptown = 5min urgent
+                                               note=arrivals.column_note(last_ok_dt, now, len(visible_right)))
 
                 if last_left_img is None:
                     draw_partial(display, LEFT_BOX, new_left, MODE_GL16)
@@ -946,11 +982,6 @@ def main():
                 last_left_img  = new_left
                 last_right_img = new_right
 
-                if badge_shown:
-                    clear = Image.new('L', (BADGE_BOX[2]-BADGE_BOX[0], BADGE_BOX[3]-BADGE_BOX[1]), 0)
-                    draw_partial(display, BADGE_BOX, clear, MODE_A2)
-                    badge_shown = False
-
             except HTTPError as e:
                 last_fetch_t = time.monotonic()
                 if e.response is not None and e.response.status_code == 429:
@@ -967,25 +998,14 @@ def main():
                     else:
                         poll_interval = min(max(poll_interval*2, POLL_BASE_SECS*2), POLL_MAX_SECS)
                         logging.warning("Rate limited, backing off to %d seconds", int(poll_interval))
-                    label = "RATE LIMIT"
                 else:
                     poll_interval = min(max(int(poll_interval*1.5), POLL_BASE_SECS), POLL_MAX_SECS)
-                    label = "STALE"
-                mins_stale = int((time.monotonic() - (last_ok_time or last_fetch_t)) // 60)
-                txt = f"{label} {mins_stale}m" if mins_stale > 0 else label
-                badge = render_nav_badge(txt, (BADGE_BOX[2]-BADGE_BOX[0], BADGE_BOX[3]-BADGE_BOX[1]))
-                draw_partial(display, BADGE_BOX, badge, MODE_A2)
-                badge_shown = True
+                # The STALE badge and "Last update" note are drawn on the next minute tick (show_stale_columns).
                 logging.warning("Fetch error: %s ; next poll in ~%ss", e, poll_interval)
             except Exception as e:
                 last_fetch_t = time.monotonic()
                 poll_interval = min(max(int(poll_interval*1.5), POLL_BASE_SECS), POLL_MAX_SECS)
-                mins_stale = int((time.monotonic() - (last_ok_time or last_fetch_t)) // 60)
-                txt = f"STALE {mins_stale}m" if mins_stale > 0 else "STALE"
-                badge = render_nav_badge(txt, (BADGE_BOX[2]-BADGE_BOX[0], BADGE_BOX[3]-BADGE_BOX[1]))
-                draw_partial(display, BADGE_BOX, badge, MODE_A2)
-                badge_shown = True
-                logging.warning("Fetch exception: %s ; next poll in ~%ss", e, poll_interval)
+                logging.warning("Fetch exception: %r ; next poll in ~%ss", e, poll_interval)
 
         # Rare column scrubs to fight ghosting (not the whole column every time)
         if left_updates >= 10 and last_left_img is not None:
