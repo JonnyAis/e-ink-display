@@ -85,3 +85,12 @@ def test_stale_badge_text():
     assert arrivals.stale_badge(NOW - timedelta(minutes=12), NOW) == "STALE 12m"
     assert arrivals.stale_badge(datetime(2026, 12, 16, 3, 5), NOW) == "STALE 4h 47m"
     assert arrivals.stale_badge(None, NOW) == "NO DATA"
+
+
+def test_redact_hides_the_api_key_in_error_text():
+    err = ("HTTPSConnectionPool(host='api.example.org', port=443): Max retries exceeded with url: "
+           "/api/where/arrivals.json?key=abc-123&minutesBefore=0 (Caused by NewConnectionError(...))")
+    out = arrivals.redact(err, "abc-123")
+    assert "abc-123" not in out and "key=<OBA_KEY>&minutesBefore=0" in out
+    # even if the configured key differs from the one in the URL
+    assert "zzz" not in arrivals.redact("url?key=zzz'", "")

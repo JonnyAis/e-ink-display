@@ -1001,11 +1001,11 @@ def main():
                 else:
                     poll_interval = min(max(int(poll_interval*1.5), POLL_BASE_SECS), POLL_MAX_SECS)
                 # The STALE badge and "Last update" note are drawn on the next minute tick (show_stale_columns).
-                logging.warning("Fetch error: %s ; next poll in ~%ss", e, poll_interval)
+                logging.warning("Fetch error: %s ; next poll in ~%ss", arrivals.redact(str(e), OBA_KEY), poll_interval)
             except Exception as e:
                 last_fetch_t = time.monotonic()
                 poll_interval = min(max(int(poll_interval*1.5), POLL_BASE_SECS), POLL_MAX_SECS)
-                logging.warning("Fetch exception: %r ; next poll in ~%ss", e, poll_interval)
+                logging.warning("Fetch exception: %s ; next poll in ~%ss", arrivals.redact(repr(e), OBA_KEY), poll_interval)
 
         # Rare column scrubs to fight ghosting (not the whole column every time)
         if left_updates >= 10 and last_left_img is not None:

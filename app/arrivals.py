@@ -4,6 +4,7 @@ Why this exists: when every poll failed, the screen kept the last good cards on 
 snapshot (one late-night bus per stop) was still showing at breakfast, and the STALE badge was painted over by
 the clock within a second. These helpers let main.py tell fresh data from old data and say so on screen.
 """
+import re
 from datetime import datetime, timedelta
 
 # Data older than this is called out on screen ("Last update 3:05 AM") instead of passing as live.
@@ -99,3 +100,11 @@ def stale_badge(last_ok, now):
     if mins >= 60:
         return f"STALE {mins // 60}h {mins % 60}m"
     return f"STALE {mins}m"
+
+
+def redact(text, key):
+    """Hide the API key in error text before it is logged (requests puts the full URL, key included, in errors)."""
+    text = str(text)
+    if key:
+        text = text.replace(key, "<OBA_KEY>")
+    return re.sub(r"(key=)[^&\s'\")]+", r"\1<OBA_KEY>", text)
