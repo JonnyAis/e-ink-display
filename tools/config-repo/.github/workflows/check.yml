@@ -1,0 +1,34 @@
+name: check
+
+# Checks config.toml with the display's own code (the version the Pi runs: the `live` tag), so a bad edit gets a
+# red X here before the Pi tries it. The Pi still checks again, and rolls back, on its own.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: settings
+      - uses: actions/checkout@v4
+        with:
+          repository: JonnyAis/e-ink-display
+          ref: live
+          path: display
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install -r display/requirements.txt
+      - name: Copy the door pictures where the display looks for them
+        run: |
+          mkdir -p display/assets/advent
+          if [ -d settings/pictures/advent ]; then cp settings/pictures/advent/*.png display/assets/advent/ 2>/dev/null || true; fi
+      - run: python display/tools/check_config.py settings/config.toml

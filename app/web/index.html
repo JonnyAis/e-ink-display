@@ -172,9 +172,14 @@ const clone=o=>JSON.parse(JSON.stringify(o));
 async function boot(){try{const r=await api('/api/settings');if(!r.ok)throw new Error((await r.json()).error||r.status);INFO=await r.json()}
   catch(e){$('#main').innerHTML=`<div class="err">Could not load the settings: ${esc(e.message)}</div>`;return}
   S=INFO.form;SAVED=JSON.stringify(S);advSel=INFO.advent?INFO.advent.today:1;
-  $('#status').textContent=INFO.on_pi?'On the display':'On this computer';
-  $('#fileNote').textContent=INFO.has_file?`Editing ${INFO.file}`:`No ${INFO.file} yet: saving creates it`;
+  $('#status').textContent=INFO.hosted?`Signed in as ${INFO.user}`:INFO.on_pi?'On the display':'On this computer';
+  $('#fileNote').innerHTML=esc(INFO.has_file?`Editing ${INFO.file}`:`No ${INFO.file} yet: saving creates it`)+esc(displayNote())+(INFO.hosted?' · <a href="/auth/logout">Sign out</a>':'');
   pv.page=S.rotation.pages[0]||'bus';render();if(INFO.save.state=='running')watchSave()}
+/* the Pi's last report on the config repo (tools/pi_config_sync.sh), when settings live there */
+function displayNote(){const d=INFO.display;if(!INFO.store)return '';if(!d||!d.commit)return ' · The display has not reported in yet';
+  const t=d.time?new Date(d.time).toLocaleString([],{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}):'';
+  if(d.commit!=INFO.commit)return ' · The display has not picked up the latest save yet';
+  return d.result=='ok'?` · Live on the display${t?' since '+t:''}`:' · The display could not use the latest save, so it kept the settings before it'}
 /* ---------- bus sketch (the bus screen is drawn by main.py on the Pi; this is a faithful outline) ---------- */
 const W=1872,Hh=1404,M=40;
 const T=(x,y,t,sz,o={})=>`<text x="${x}" y="${y}" font-family="system-ui,sans-serif" font-size="${sz}" font-weight="${o.b?700:400}" fill="${o.f||'#000'}" text-anchor="${o.a||'start'}">${esc(t)}</text>`;
@@ -261,11 +266,13 @@ function renderSave(){const el=$('#save'),e=issues.filter(x=>x.level=='error').l
 function openSheet(html){sheet?.remove();sheet=document.createElement('div');sheet.className='sheet';sheet.innerHTML=`<div role="dialog" aria-modal="true">${html}<div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn pri" data-close>Close</button></div></div>`;document.body.appendChild(sheet)}
 function issueList(){return issues.length?`<ul class="issues">${issues.map(x=>`<li class="msg ${x.level=='error'?'e':'w'}"><b>${x.level=='error'?'Must fix':'Heads up'}:</b> ${esc(x.message)} ${x.section?`<button class="btn sm ghost" data-goto="${x.section}">Go</button>`:''}</li>`).join('')}</ul>`:''}
 function review(){const lines=(S._diff||[]).map(l=>`<span class="${l[0]=='+'?'add':l[0]=='-'?'del':''}">${esc(l.slice(1))}</span>`).join('\n');
-  openSheet(`<h2 style="font-size:26px">Review</h2>${issueList()}<p class="pvnote">The lines that change in ${esc(INFO.file)}. Comments in the file are not kept; the old file is backed up.</p><pre>${lines||'No changes.'}</pre><details><summary>Whole file</summary><pre>${esc(S._toml||'')}</pre></details>`)}
-async function doSave(){clearTimeout(checkT);const {_diff,_toml,...form}=S;const r=await api('/api/save',{form});const j=await r.json();
+  openSheet(`<h2 style="font-size:26px">Review</h2>${issueList()}<p class="pvnote">The lines that change in ${esc(INFO.file)}. ${INFO.store?'Comments in the file are not kept; every save stays in the config repo&#39;s history.':'Comments in the file are not kept; the old file is backed up.'}</p><pre>${lines||'No changes.'}</pre><details><summary>Whole file</summary><pre>${esc(S._toml||'')}</pre></details>`)}
+async function doSave(){clearTimeout(checkT);const {_diff,_toml,...form}=S;const r=await api('/api/save',{form,base:INFO.commit});const j=await r.json();if(j.commit)INFO.commit=j.commit;
   if(!r.ok){issues=j.issues||[{level:'error',message:j.error}];renderNav();return openSheet(`<h2 style="font-size:26px">Fix these first</h2>${issueList()}`)}
   SAVED=JSON.stringify(form);renderSave();openSheet(`<h2 style="font-size:26px">Saving</h2><p class="msg logbox" id="slog">${esc(j.log)}</p>`);if(j.state=='running')watchSave();else done(j)}
-function done(j){const el=$('#slog');if(el){el.className='msg logbox '+(j.state=='ok'?'o':'e');el.textContent=j.state=='ok'?(INFO.on_pi?'Saved. The display restarted with your new settings.':j.log):'Not saved: the display would not run with these settings, so the old ones are back.\n\n'+j.log}}
+function done(j){const el=$('#slog');if(!el)return;el.className='msg logbox '+(j.state=='ok'?'o':j.state=='saved'?'':'e');
+  if(INFO.store){el.textContent=j.state=='ok'?'Live: the display restarted with your new settings.':j.state=='saved'?j.log:'The display could not use these settings, so it kept the ones before them. Your change is saved in the config repo: fix it here and save again.\n\n'+j.log;return}
+  el.textContent=j.state=='ok'?(INFO.on_pi?'Saved. The display restarted with your new settings.':j.log):'Not saved: the display would not run with these settings, so the old ones are back.\n\n'+j.log}
 function watchSave(){const t=setInterval(async()=>{const j=await (await api('/api/save')).json();if(j.state!='running'){clearInterval(t);done(j)}},2000)}
 function setPath(p,v){const ks=p.split('.');let o=S;ks.slice(0,-1).forEach(k=>{o=o[k]});const last=ks.at(-1);o[last]=typeof o[last]=='number'?(v===''?'':Number(v)):v}
 const gotoTab=t=>{tab=t;render();window.scrollTo({top:0});if(t=='bus')showPage('bus');if(t=='sports')showPage('team');if(t=='greetings'&&S.greetings.length)showPage('greeting',{index:0});if(t=='advent')showPage('advent',{day:advSel});if(t=='rotation'||t=='home')showPage(S.rotation.pages[0]||'bus')};

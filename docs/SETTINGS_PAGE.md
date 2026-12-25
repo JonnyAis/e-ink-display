@@ -26,7 +26,8 @@ put back and the page says so. The page edits only the keys above; anything else
 `[privacy] extra_terms`) is kept. Comments in the file are not kept.
 
 Settings saved here are on the Pi only. If you also keep a copy on your PC (for `Pi-PushConfig`), copy it back, or the
-next push overwrites what you saved on the page.
+next push overwrites what you saved on the page. A config repo ([HOSTED_SETTINGS.md](HOSTED_SETTINGS.md)) removes
+that problem: the page saves to the repo, and the repo is the only copy that counts.
 
 ## Your pictures (advent doors)
 Uploaded logos and photos are stored as PNGs in `assets/advent/` on the Pi. That folder is git-ignored and deploys
@@ -46,6 +47,7 @@ private-network addresses, only under the Pi's own name or an IP address (so ano
 DNS tricks), and every change needs a header that only the page itself sends (so a web site you visit can't post to
 it). It never shows your `.env` or API keys.
 
-## Later: changing settings away from home
-Issue #8 (settings in a private repo the Pi pulls) would let the same page run in the cloud. The page talks to the
-server through four small JSON calls (`/api/settings`, `/api/check`, `/api/preview`, `/api/save`), so it can move.
+## Changing settings away from home
+Optional: keep your settings in a private config repo the Pi pulls, and run the same page hosted behind "Sign in
+with GitHub". Then this page saves by committing to that repo too, and the Pi applies the change within a minute.
+See [HOSTED_SETTINGS.md](HOSTED_SETTINGS.md).
