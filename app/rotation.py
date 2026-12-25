@@ -175,6 +175,29 @@ def advent_page(show_s=15.0, today=None) -> Page:
     return Page("advent", build, show_s)
 
 
+def santa_page(show_s=15.0, now=None) -> Page:
+    """The Santa tracker (Christmas mode): ready on Christmas Eve and Christmas morning only."""
+    from datetime import datetime
+    from app.pages.christmas import santa_frames
+
+    def build(size):
+        return santa_frames((now or (lambda: datetime.now().astimezone()))(), size, show_s), False
+    return Page("santa", build, show_s)
+
+
+def step_aside_for_christmas(page: Page, today=None) -> Page:
+    """Christmas mode: this page shows nothing on December 24-25, so the screen stays all Christmas."""
+    from datetime import date
+    from app.pages.christmas import active
+
+    inner = page.build
+
+    def build(size):
+        return (None, False) if active((today or date.today)()) else inner(size)
+    page.build = build
+    return page
+
+
 def from_config(clock=time.monotonic) -> Rotation:
     """Build the rotation from config.toml's [rotation] section (defaults in config.example.toml)."""
     from app import config
@@ -196,6 +219,11 @@ def from_config(clock=time.monotonic) -> Rotation:
                                       show_s=num("scores_secs", 15)),
     }
     pages = [makers[n]() for n in names("pages", ("team",)) if n in makers]
+    christmas = config.get("christmas.enabled", False) is True   # opt-in; see app/pages/christmas.py
+    if christmas:
+        pages = [step_aside_for_christmas(p) for p in pages]
     if config.get("advent.enabled", True) is not False:   # seasonal: on by default, shows itself December 1-25 only
         pages.append(advent_page(num("advent.show_secs", 15)))
+    if christmas:
+        pages.append(santa_page(num("christmas.santa_secs", 15)))
     return Rotation(pages, bus_s=num("bus_secs", 120), live_bus_s=num("live_bus_secs", 45), clock=clock)

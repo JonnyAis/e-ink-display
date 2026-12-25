@@ -19,7 +19,7 @@ except ModuleNotFoundError:  # Python < 3.11
     import tomli as tomllib
 
 LEAGUES = ("NBA", "NFL", "NHL", "MLB", "MLS")      # what app/services/sports_data.py knows
-GREETING_STYLES = ("spooky", "slow_build", "ballpark", "christmas")
+GREETING_STYLES = ("spooky", "slow_build", "ballpark", "christmas", "reindeer", "snowflake", "stocking", "ornament")
 PAGES = ("team", "scores")
 MIN_PAGE_SECS = 8          # a full refresh takes 2-3 s of a page's time
 
@@ -70,6 +70,7 @@ def form_from(cfg: dict) -> dict:
                        "every_secs": e.get("every_secs", 60), "show_secs": e.get("show_secs", 2)}
                       for e in (greetings or []) if isinstance(e, dict)],
     }
+    form["christmas"] = {"enabled": g("christmas", "enabled", False) is True}
     while len(form["bus"]["titles"]) < len(form["bus"]["stops"]):
         form["bus"]["titles"].append("")
     if advent_module():
@@ -139,7 +140,7 @@ def check(form: dict) -> list[dict]:
             add("error", "greetings", f"{label}: how often and how long must be numbers of seconds.")
         elif show >= every:
             add("error", "greetings", f"{label}: it must stay up for less time than how often it comes back.")
-        elif gr.get("style") in ("slow_build", "christmas") and show < 6:
+        elif gr.get("style") in ("slow_build", "christmas", "reindeer", "snowflake", "stocking", "ornament") and show < 6:
             add("warning", "greetings", f"{label}: slow build needs about 10 seconds to finish the name.")
 
     adv, mod = form.get("advent"), advent_module()
@@ -183,6 +184,8 @@ def apply(base: dict, form: dict) -> dict:
         cfg["greetings"] = greetings
     else:
         cfg.pop("greetings", None)
+    if form.get("christmas") is not None:
+        sec("christmas")["enabled"] = bool(form["christmas"].get("enabled"))
     if form.get("advent") is not None and advent_module():
         a = form["advent"]
         doors = {str(k): {kk: str(vv) for kk, vv in v.items() if kk in ("caption", "picture", "image") and str(vv).strip()}

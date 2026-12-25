@@ -9,6 +9,7 @@ from IT8951 import constants
 from app.predictor.pace import DeterministicPredictor
 from app import rotation as sports_rotation
 from app import greetings as greeting_mod
+from app.pages import christmas as christmas_mode
 
 # ========= ORIENTATION & SPEED =========
 FLIP_X = False
@@ -659,6 +660,59 @@ def render_nav_badge(text, size):
     return img
 
 # ========= Main (ONLY logic changes; visuals preserved) =========
+def run_christmas_home(display, W, H, rotation, greetings):
+    """Christmas mode (app/pages/christmas.py): the snow globe is the home screen instead of the bus screen.
+
+    Greetings and the rotation (advent, Santa tracker) visit it exactly as they visit the bus screen. The globe is
+    pure black/white, so the clock is updated each minute with a fast A2 push and a full GC16 clean every
+    15 minutes. Returns when Christmas is over (the 26th), and main() carries on with the bus screen.
+    """
+    state = {"full": 0.0, "minute": None, "k": 0}
+
+    def now():
+        return datetime.now().astimezone()
+
+    def restore():
+        t = now()
+        frames = christmas_mode.snow_globe_frames(t, (W, H))
+        draw_full(display, frames[0][0])
+        for img, hold in frames[1:]:
+            time.sleep(hold)
+            draw_full_a2(display, img)
+        state.update(full=time.monotonic(), minute=t.minute)
+
+    logging.info("Christmas mode: snow globe home screen")
+    restore()
+    while christmas_mode.on(datetime.now().date()):
+        t0 = time.monotonic()
+        t = now()
+        if t.minute != state["minute"]:
+            if time.monotonic() - state["full"] >= 15 * 60:
+                restore()
+            else:
+                state["k"] = (state["k"] + 1) % 7
+                draw_full_a2(display, christmas_mode.snow_globe(t, (W, H), state["k"]))
+                state["minute"] = t.minute
+        greeting = greeting_mod.next_due(greetings)
+        if greeting is not None:
+            try:
+                greeting.run(show=lambda img: draw_full_a2(display, img), restore=restore)
+                logging.info("greeting shown (%s)", greeting.style)
+            except Exception as e:
+                logging.error("greeting failed: %s", e)
+        elif rotation.due():
+            try:
+                shown = rotation.run(show=lambda img: draw_full(display, img), restore=restore,
+                                     show_fast=lambda img: draw_full_a2(display, img))
+                logging.info("rotation showed %s", shown)
+            except Exception as e:
+                logging.error("rotation failed: %s", e)
+        dt = CLOCK_TICK_SECS - (time.monotonic() - t0)
+        if dt > 0:
+            time.sleep(dt)
+    logging.info("Christmas is over: back to the bus screen")
+
+
 def main():
     display = AutoEPDDisplay(vcom=-1.5, bus=0, device=0, spi_hz=SPI_HZ)
     W, H = display.epd.width, display.epd.height
@@ -670,6 +724,11 @@ def main():
     greetings = greeting_mod.from_config(size=(W, H))
     logging.info("greetings: %s", [(g.style, g.every_s, g.show_s) for g in greetings] or "none")
     logging.info("Panel %dx%d  SAFE_RIGHT=%d  SPI=%.0fMHz", W, H, SAFE_RIGHT, SPI_HZ/1e6)
+    if christmas_mode.on(datetime.now().date()):
+        try:
+            run_christmas_home(display, W, H, rotation, greetings)
+        except Exception as e:   # never leave the screen stuck: fall back to the bus screen
+            logging.error("Christmas mode failed, showing the bus screen: %s", e)
     
     # Initialize predictor for enhanced ETAs
     predictor = DeterministicPredictor()
