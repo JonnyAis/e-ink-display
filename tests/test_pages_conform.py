@@ -132,3 +132,14 @@ def test_never_prints_placeholder_text(page):
     name, _, rec = page
     for _, text in rec.texts:
         assert not any(bad in text.lower() for bad in ("none", "nan", "null")), f"{name}: prints '{text}'"
+
+
+# Christmas mode (app/pages/christmas.py): the snow globe home screen and the Santa tracker. Full-bleed white on
+# black like the greetings, pure black/white because they go out with A2.
+from app.pages.christmas import santa_frames, snow_globe
+from app.preview_christmas import GLOBE_STATES, SANTA_STATES
+
+PAGES.update({f"christmas/santa_{n}/{i}": (lambda t=t, i=i: santa_frames(t)[i][0])
+              for n, t in SANTA_STATES.items() for i in range(3)})
+PAGES.update({f"christmas/globe_{n}": (lambda t=t: snow_globe(t)) for n, t in GLOBE_STATES.items()})
+FULL_BLEED |= {n for n in PAGES if n.startswith("christmas/")}

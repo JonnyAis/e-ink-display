@@ -79,6 +79,20 @@ Built-in pictures: `star`, `tree`, `snowflake`, `bell`, `gift`, `snowman`, `cane
 On the Pi: `Pi-PushAdvent` copies `assets\advent` over, and `Pi-PushConfig` sends the `config.toml` change.
 Preview on your PC with `python -m app.preview_advent` (it shows demo logos, not yours).
 
+## Christmas mode
+```toml
+[christmas]
+enabled = true
+```
+On December 24 and 25 only (the Pi's date): a snow globe with the time replaces the bus screen, a Santa tracker joins
+the rotation, and the team and scores pages take a break; the advent calendar and greetings keep going. On the 26th
+the bus screen comes back by itself, so there is nothing to undo. The settings page has the same switch (Greetings).
+
+The tracker follows the midnight wave that NORAD's Santa tracker follows: Santa takes off when it is midnight at the
+date line (10:00 UTC on Christmas Eve), visits each time zone around its own midnight heading west, and reaches you at
+your midnight. It shows where he is, the next stop, an estimated gift count and how long until he reaches your house.
+Preview: `python -m app.preview_christmas`.
+
 ## Greetings
 Short full-screen "hello, <name>" moments over the bus screen. Off unless you list them; one block each:
 ```toml
@@ -93,6 +107,9 @@ For `ballpark` (a home run that bursts into fireworks, then the name with firewo
 8 seconds: the hit and the bursts take a bit under half, the rest holds the name.
 `christmas` is a snowy-night slow build: the name builds letter by letter while snow falls and a string of lights
 switches on bulb by bulb, then the trees' stars shine. Give it about 10 seconds, like `slow_build`.
+Four more Christmas styles go with it, so each child can have their own: `reindeer` (a reindeer leaps across the
+sky, then its nose shines), `snowflake` (big flakes drift down), `stocking` (a candy cane and a present pop out of a
+stocking) and `ornament` (baubles swing, then sparkle). Each builds the name under "Merry Christmas"; about 10 seconds.
 Entries with an unknown style or a `show_secs` that isn't shorter than `every_secs` are logged and skipped.
 The older single setting `[greeting] name = "..."` still works and means one spooky greeting every 60 s for 2 s.
 The names are personal values, so after adding one, refresh the CI copy with `Pi-SyncPrivacyTerms`, and copy your

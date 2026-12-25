@@ -34,8 +34,16 @@ show_secs = 15               # time it stays up (today's door opens in the first
 # 4 = { caption = "Our team", image = "assets/advent/team.png" }
 # 5 = { caption = "Scotland", picture = "flag_scotland" }
 
+[christmas]
+# Christmas mode, December 24 and 25 only: a snow globe (with the time) replaces the bus screen, a Santa tracker joins
+# the rotation, and the team/scores pages take a break. Advent and greetings keep going. Back to normal on the 26th
+# by itself. See app/pages/christmas.py.
+enabled = false
+santa_secs = 15              # time the Santa tracker stays up
+
 # Greetings: short full-screen "hello, <name>" moments over the bus screen. Off unless you list some here.
-# One [[greetings]] block per greeting (see docs/CONFIG.md). Styles: "spooky", "slow_build", "ballpark" (app/greetings/).
+# One [[greetings]] block per greeting (see docs/CONFIG.md). Styles: "spooky", "slow_build", "ballpark",
+# "christmas", "reindeer", "snowflake", "stocking", "ornament" (app/greetings/).
 #
 # [[greetings]]
 # name = "Alex"         # empty -> a plain "hello"
