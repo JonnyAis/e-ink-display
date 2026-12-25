@@ -20,6 +20,8 @@ Only put the keys you want to change; anything missing falls back to `config.exa
 To keep the file somewhere else (for example a private repo), point at it: `EINK_CONFIG=/path/to/config.toml`.
 
 On the Pi, copy your `config.toml` next to the app (or to `~/.config/eink/config.toml`). It is not deployed by git.
+To change settings from anywhere, without your PC, keep them in a private config repo the Pi pulls: see
+[HOSTED_SETTINGS.md](HOSTED_SETTINGS.md).
 
 ## In code
 ```python

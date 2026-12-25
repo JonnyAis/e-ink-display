@@ -1,0 +1,15 @@
+.git
+.github
+.env
+*.cred
+*.pem
+id_*
+config.toml
+pi.env
+assets/
+preview/
+pi-backup/
+tests/
+docs/
+**/__pycache__
+.pytest_cache

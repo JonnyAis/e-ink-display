@@ -49,6 +49,9 @@ git -C "$MIRROR" show "$want:tools/pi_deploy.sh" > "$work/pi_deploy.sh"
 
 if APP_DIR="$APP_DIR" bash "$work/pi_deploy.sh" deploy "$work/bundle.tgz" 2>&1 | tee "$STATE/last-run.log"; then
     echo "$want" > "$STATE/deployed"; rm -f "$STATE/failed"
+    if git -C "$MIRROR" show "$want:tools/pi_config_sync.sh" > "$work/pi_config_sync.sh" 2>/dev/null; then
+        install -m 755 "$work/pi_config_sync.sh" "$APP_DIR/tools/pi_config_sync.sh"   # keep the settings sync current
+    fi
     log "live: ${want:0:7}"
 else
     echo "$want" > "$STATE/failed"

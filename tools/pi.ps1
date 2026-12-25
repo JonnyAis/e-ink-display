@@ -17,7 +17,7 @@ $script:PiSettings = @{}
 foreach ($f in (Join-Path (Split-Path -Parent $PSScriptRoot) "pi.env"), (Join-Path $HOME ".config\eink\pi.env")) {
     if (-not (Test-Path $f)) { continue }
     foreach ($line in Get-Content $f) {
-        if ($line -match '^\s*(PI_[A-Z]+)\s*=\s*(.+?)\s*$' -and -not $script:PiSettings[$Matches[1]]) {
+        if ($line -match '^\s*(PI_[A-Z_]+)\s*=\s*(.+?)\s*$' -and -not $script:PiSettings[$Matches[1]]) {
             $script:PiSettings[$Matches[1]] = $Matches[2]
         }
     }
@@ -51,6 +51,8 @@ Pi-Push <file>     Copy a local file to the app dir (backs up the remote file fi
 Pi-Deploy          Install the committed app on the Pi: backup, check, restart, verify, auto-rollback
 Pi-Rollback        Put back the version from before the last Pi-Deploy and restart
 Pi-PushConfig      Copy your local config.toml to the Pi and restart (old one comes back if it won't load)
+                   (with a config repo set up, push to that repo instead; see docs/HOSTED_SETTINGS.md)
+Pi-ConfigStatus    What the Pi last did with the config repo (applied or rejected, when, the log)
 Pi-PushAdvent      Copy your advent door pictures (assets\advent) to the Pi; no restart needed
 Pi-InstallAutoDeploy  One-time: let the Pi deploy itself whenever the 'live' tag moves on GitHub
 Pi-Ship            Deploy what's on GitHub main: confirm its checks passed, move 'live', report the result
@@ -265,7 +267,7 @@ function Pi-ShipTools {
     # Copies the Pi-side scripts to /tmp/eink-deploy on the Pi; returns that path.
     $remote = "/tmp/eink-deploy"
     Pi-Run "rm -rf $remote && mkdir -p $remote" | Out-Null
-    foreach ($f in "pi_deploy.sh", "pi_autodeploy.sh", "pi_autodeploy_install.sh") {
+    foreach ($f in "pi_deploy.sh", "pi_autodeploy.sh", "pi_autodeploy_install.sh", "pi_config_sync.sh") {
         scp @script:SshOpts -q (Join-Path $PSScriptRoot $f) "$(Pi-Target):$remote/$f"
     }
     $remote
@@ -275,13 +277,24 @@ function Pi-PushConfig {
     # Your settings (team, bus stops, rotation) live only on the Pi and your PC, never on GitHub.
     # This copies your local config.toml to the Pi, checks the app loads with it, restarts, and puts the
     # old file back by itself if the display doesn't stay up.
+    # With a config repo set up (docs/HOSTED_SETTINGS.md) the Pi takes its settings from that repo, and the next sync
+    # would undo a push, so this stops and says where to make the change instead.
     $cfg = Pi-PersonalConfig
     if (-not $cfg) { Write-Warning "No personal config.toml found (see docs/CONFIG.md)."; return }
+    $synced = Pi-Run "test -d $script:PiApp/.config-sync/repo/.git && echo yes"
+    if ($synced -eq "yes") {
+        Write-Warning "This Pi takes its settings from your config repo. Change them on the settings page, or commit config.toml to that repo (git push); the Pi applies it within a minute."
+        return
+    }
     if ((Read-Host "Send $cfg to $(Pi-Target) and restart the display? (y/N)") -ne "y") { return }
     $remote = Pi-ShipTools
     scp @script:SshOpts -q $cfg "$(Pi-Target):$remote/config.toml"
     ssh @script:SshOpts -o BatchMode=yes (Pi-Target) `
         "APP_DIR=$script:PiApp SERVICE=$script:PiService bash $remote/pi_deploy.sh config $remote/config.toml; rc=`$?; rm -rf $remote; exit `$rc"
+}
+
+function Pi-ConfigStatus {
+    Pi-Run "cat $script:PiApp/.config-sync/status.json 2>/dev/null || echo 'No config repo status on the Pi yet.'; journalctl -u eink-config-sync -n 10 --no-pager 2>/dev/null"
 }
 
 function Pi-PushAdvent {
@@ -303,15 +316,20 @@ function Pi-InstallAutoDeploy {
       the same checks and automatic rollback as Pi-Deploy. Merging to main never deploys by itself.
       Also copies your config.toml to the Pi (settings never go through GitHub).
       The repo is public, so the Pi reads it over HTTPS with no key or token.
+      With PI_CONFIG_REPO=git@github.com:<you>/<config repo>.git in pi.env it also turns on the settings sync and
+      prints a key to add to that repo as a deploy key with write access (docs/HOSTED_SETTINGS.md).
     #>
     ssh @script:SshOpts -o BatchMode=yes (Pi-Target) "true" 2>$null
     if ($LASTEXITCODE -ne 0) { Write-Warning "Can't log in to $(Pi-Target) with an SSH key. Run Pi-SetupKey first."; return }
     $remote = Pi-ShipTools
+    $configRepo = Get-PiSetting "PI_CONFIG_REPO" ""
     $cfg = Pi-PersonalConfig
-    if ($cfg) { scp @script:SshOpts -q $cfg "$(Pi-Target):$remote/config.toml" }
+    if ($configRepo) { Write-Host "Settings come from $configRepo; your local config.toml is not copied." }
+    elseif ($cfg) { scp @script:SshOpts -q $cfg "$(Pi-Target):$remote/config.toml" }
     else { Write-Host "No local config.toml; the Pi keeps the one it has." }
+    $configEnv = if ($configRepo) { "CONFIG_REPO=$configRepo " } else { "" }
     ssh @script:SshOpts -o BatchMode=yes (Pi-Target) `
-        "APP_DIR=$script:PiApp bash $remote/pi_autodeploy_install.sh install; rc=`$?; rm -rf $remote; exit `$rc"
+        "${configEnv}APP_DIR=$script:PiApp bash $remote/pi_autodeploy_install.sh install; rc=`$?; rm -rf $remote; exit `$rc"
     if ($LASTEXITCODE -eq 0) {
         Write-Host ""
         Write-Host "Auto-deploy is on. Deploy by moving the tag (Pi-Ship does this for you):"
